@@ -1,0 +1,125 @@
+<!doctype html><html lang="es"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Nova Eclipse</title>
+<style>
+*{box-sizing:border-box;touch-action:none;user-select:none}body{margin:0;background:radial-gradient(ellipse,#202044,#060712 70%);display:grid;place-items:center;height:100dvh;color:white;font: bold 15px monospace}
+main{width:min(100vw,60dvh);aspect-ratio:3/5;position:relative;container-type:inline-size;overflow:hidden;box-shadow:0 0 90px #030312}
+canvas{width:100%;height:100%;display:block}section{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;gap:4cqw;background:#040619cf;font-size:3.2cqw}
+section.home{background:none;justify-content:flex-start;padding-top:15cqw}h1{font:italic 1000 20cqw/.8 Arial;margin:0;letter-spacing:-1.5cqw;text-shadow:0 1cqw #7545c8}strong{display:block;font-size:11cqw;letter-spacing:1.4cqw;color:#77fff0;text-shadow:0 .7cqw #116581}small{font-size:3cqw;letter-spacing:.5cqw;color:#ffd292}button{cursor:pointer;font:inherit;background:#77fff0;border:none;color:#07142b;padding:4cqw;width:76%;box-shadow:0 1cqw #268e9f;letter-spacing:.2cqw}button:hover{background:white}section.home button{margin-top:65cqw}p{margin:0;color:#d1d3ec;line-height:1.7}h2{font:italic 900 8cqw Arial;margin:0}#pause{position:absolute;right:3%;top:2%;width:10%;padding:2cqw;background:#232645;color:white;box-shadow:none} [hidden]{display:none}
+</style>
+<main><canvas width=480 height=800></canvas><button id=pause hidden aria-label="Pausa">Ⅱ</button><section></section></main>
+<script>
+const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),panel=document.querySelector('section'),pauseButton=document.querySelector('#pause'),random=Math.random,pi=Math.PI
+let mode='home',player,enemies,shots,threats,particles=[],stage,score,time,spawn,fire,clock=0,best=0,drag,keys={},last=0
+try{best=+localStorage.novaBest||0}catch{}
+const stars=Array.from({length:180},()=>[random()*480,random()*800,random()*2+.5])
+const upgrades=[
+['Doble ala','Dos disparos diagonales adicionales',()=>player.wings++],
+['Sobrecarga','Dispara un 30 % más rápido',()=>player.rate*=1.3],
+['Plasma','+1 de daño por proyectil',()=>player.power++],
+['Blindaje','+2 de vida y capacidad máxima',()=>{player.hp+=2;player.max+=2}],
+['Reparación','Recupera toda la vida',()=>player.hp=player.max],
+['Intercepción','Reduce un 23 % la velocidad de las balas enemigas',()=>player.slow*=.77]]
+function menu(state,html,buttons){
+ mode=state;drag=null;panel.hidden=false;pauseButton.hidden=true;panel.className=state;panel.innerHTML=html
+ for(let [label,action] of buttons){let b=document.createElement('button');b.innerHTML=label;b.onclick=action;panel.append(b)}
+}
+function play(){mode='play';panel.hidden=true;pauseButton.hidden=false}
+function sector(){time=spawn=fire=0;enemies=[];shots=[];threats=[];player.x=240;player.y=660;player.safe=1;play()}
+function start(){stage=1;score=0;player={hp:5,max:5,wings:0,power:1,rate:1,slow:1};sector()}
+function finish(win){
+ best=Math.max(best,score);try{localStorage.novaBest=best}catch{}
+ menu('end','<small>SECTOR 0'+stage+'</small><h2>'+(win?'Eclipse superado':'Nave destruida')+'</h2>'+score+' PTS · RÉCORD '+best,[['VOLVER A JUGAR',start]])
+}
+function choose(){
+ let pool=upgrades.filter((_,i)=>i!==4||player.hp<player.max)
+ menu('choice','<small>SECTOR 0'+stage+' COMPLETADO</small><h2>Elige una mejora</h2>',Array.from({length:3},(_,i)=>{
+ let [name,description,apply]=pool.splice(Math.floor(random()*pool.length),1)[0]
+ return [(i+1)+' · '+name+'<br><span style="font-weight:normal;letter-spacing:0">'+description+'</span>',()=>{apply();stage++;sector()}]}))
+}
+function pause(){if(mode==='play')menu('paused','<h2>Pausa</h2>',[['CONTINUAR',play]]);else if(mode==='paused')play()}
+pauseButton.onclick=pause
+onblur=()=>{keys={};if(mode==='play')pause()}
+onkeydown=e=>{keys[e.code]=true;if(e.repeat)return
+ if(['Escape','KeyP'].includes(e.code))pause()
+ else if(mode==='choice')panel.querySelectorAll('button')[Number(e.key)-1]?.click()
+ else if(e.code==='Enter'&&mode!=='play'){e.preventDefault();panel.querySelector('button').click()}}
+onkeyup=e=>keys[e.code]=false
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]}
+canvas.onpointermove=e=>{if(drag&&mode==='play'){let scale=560/canvas.clientWidth;player.x+=(e.clientX-drag[0])*scale;player.y+=(e.clientY-drag[1])*scale;drag=[e.clientX,e.clientY]}}
+canvas.onpointerup=canvas.onpointercancel=()=>drag=null
+function burst(o,color){for(let i=0;i<18;i++)particles.push({x:o.x,y:o.y,vx:random()*230-115,vy:random()*230-115,life:random()*.5,color})}
+function hit(o){if(player.safe<=0){player.safe=1.45;player.hp--;burst(player,'#74fff4')}}
+function distance(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function update(dt){
+ let p=player;time+=dt;spawn-=dt;fire-=dt;p.safe-=dt
+ for(let [axis,a,b,c,d,min,max] of [['x','ArrowLeft','KeyA','ArrowRight','KeyD',17,463],['y','ArrowUp','KeyW','ArrowDown','KeyS',80,770]])
+ p[axis]=Math.min(max,Math.max(min,p[axis]+dt*330*(!!(keys[c]||keys[d])-!!(keys[a]||keys[b]))))
+ if(fire<=0){fire=.155/p.rate;for(let i=-p.wings;i<=p.wings;i++)shots.push({x:p.x+i*7,y:p.y-15,vx:i*85})}
+ if(spawn<=0&&(stage===5||time<17)){
+ let boss=stage===5,type=boss?3:Math.floor(random()*Math.min(3,stage+1)),base=boss?240:65+random()*350
+ enemies.push({type,x:base,base,y:-35,age:0,hp:[2,3,6,155][type],cool:1+random(),r:boss?51:17})
+ spawn=boss?Infinity:(1.04-stage*.13)*(.7+random()*.6)
+ }
+ for(let s of shots){s.y-=600*dt;s.x+=s.vx*dt}
+ for(let e of enemies){
+ let boss=e.type===3;e.age+=dt;e.cool-=dt;e.x=e.base+Math.sin(e.age*(boss?1:2))*(boss?155:49)
+ e.y=boss?Math.min(145,e.y+110*dt):e.y+dt*[154,99,75][e.type]
+ if(e.cool<=0&&e.y>0&&e.y<730){
+ let angle=Math.atan2(p.y-e.y,p.x-e.x),count=[1,3,7,14][e.type]
+ for(let i=0;i<count;i++){
+ let a=e.type>=2?i*2*pi/count+time:angle+(i-(count-1)/2)*.28
+ threats.push({x:e.x,y:e.y,vx:Math.cos(a)*175,vy:Math.sin(a)*175})}
+ if(boss)threats.push({x:e.x,y:e.y,vx:245*Math.cos(angle),vy:245*Math.sin(angle)})
+ e.cool=boss?(e.hp<75?.49:.78):2.2}
+ for(let s of shots)if(s.y>0&&distance(e,s)<e.r+4){s.y=-100;e.hp-=p.power;if(e.hp<=0){score+=boss?3000:100*(1+e.type);burst(e,'#ff906e');break}}
+ if(e.hp>0&&distance(e,p)<e.r+6)hit(e)
+ }
+ for(let b of threats){b.x+=b.vx*dt*p.slow;b.y+=b.vy*dt*p.slow;if(distance(b,p)<11){hit(b);b.y=900}}
+ threats=threats.filter(b=>b.y<810&&b.y>-10&&b.x>-10&&b.x<490)
+ shots=shots.filter(s=>s.y>0);enemies=enemies.filter(e=>e.hp>0&&e.y<840)
+ if(p.hp<=0)finish(false)
+ else if(!enemies.length){if(stage===5)finish(true);else if(time>=17)choose()}
+}
+function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h)}
+function disk(x,y,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,2*pi);ctx.fill()}
+function label(value,x,y,size=16,color='white'){ctx.fillStyle=color;ctx.font='bold '+size+'px monospace';ctx.fillText(value,x,y)}
+function polygon(color,...points){ctx.fillStyle=color;ctx.beginPath();for(let i=0;i<points.length;i+=2)ctx.lineTo(points[i],points[i+1]);ctx.fill()}
+function ship(x,y,scale,enemy=-1){
+ ctx.save();ctx.translate(x,y);ctx.scale(scale,enemy<0?scale:-scale)
+ let accent=enemy<0?'#62fff2':['#ff576d','#ffac53','#ea75ff','#ff476f'][enemy]
+ if(enemy<0)for(let i of [-1,1])polygon(accent,i*10,10,i*7,32+random()*10,i*4,10)
+ for(let i of [-1,1]){
+ ctx.save();ctx.scale(i,1)
+ polygon('#433d84',0,-29,8,-5,21,6,24,-8,30,20,6,12,0,18)
+ polygon(enemy<0?'#e2f6ff':accent,0,-29,7,-3,26,13,9,8,4,13,0,9)
+ polygon('#848dd1',0,-28,0,9,5,13,7,-3)
+ polygon(accent,21,6,24,-9,27,11)
+ ctx.restore()}
+ polygon('#0a1034',0,-17,6,3,0,10,-6,3);disk(0,0,3.8,accent);ctx.restore()
+}
+function frame(now){
+ let dt=Math.min(.034,(now-last)/1000);last=now;clock+=dt
+ if(mode==='play')update(dt)
+ let home=mode==='home',g=ctx.createRadialGradient(240,340,30,240,340,470)
+ g.addColorStop(0,home?'#bf457c':'#262052');g.addColorStop(.5,'#211746');g.addColorStop(1,'#06091d');rect(0,0,480,800,g)
+ for(let [x,y,r] of stars)rect(x,(y+clock*r*22)%800,r,r,'#c5ceff99')
+ if(home){
+ ctx.shadowColor='#ff614f';ctx.shadowBlur=40;disk(240,363,123,'#ffac61');ctx.shadowBlur=0;disk(240,358,121,'#180f32')
+ for(let i=0;i<12;i++)rect(105,386+i*10,270,i*.65,'#23143e')
+ for(let i of [-1,1])for(let j=0;j<3;j++)ship(240+i*(132+j*40),312+j*58+Math.sin(clock+j)*6,.52,j)
+ ship(240,399+Math.sin(clock*2)*7,3.1)
+ }else{
+ for(let s of shots)rect(s.x-2,s.y,4,18,'#78fff3')
+ for(let e of enemies){ship(e.x,e.y,e.r/26,e.type);if(e.type===3)rect(40,65,400*e.hp/155,5,'#ff567a')}
+ if(player.safe<=0||Math.floor(clock*12)%2)ship(player.x,player.y,.85)
+ for(let b of threats){disk(b.x,b.y,6,'#ff365f');disk(b.x,b.y,3,'#ffefaa')}
+ for(let a of particles){a.life-=dt;a.x+=a.vx*dt;a.y+=a.vy*dt;rect(a.x,a.y,4,4,a.color)}
+ particles=particles.filter(a=>a.life>0)
+ rect(0,0,480,60,'#06091de8');label('◆ '+player.hp+'/'+player.max,16,36,18,'#77fff0');label(stage===5?'GUARDIÁN':'SECTOR 0'+stage,158,36);label(String(score).padStart(6,'0'),321,36)
+ if(stage<5)rect(0,57,480*Math.min(time/17,1),3,'#77fff0')
+ }
+ requestAnimationFrame(frame)
+}
+menu('home','<small>◆ &nbsp; RÉCORD '+String(best).padStart(6,'0')+' &nbsp; ◆</small><h1>NOVA<strong>ECLIPSE</strong></h1>',[['INICIAR PARTIDA',start]])
+panel.insertAdjacentHTML('beforeend','<p>Arrastra para moverte o usa WASD<br>Disparo automático · P para pausar</p>')
+requestAnimationFrame(frame)
+</script></html>
