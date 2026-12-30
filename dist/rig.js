@@ -1,9 +1,19 @@
 function createRig(){
- return {x:240,y:660,vx:0,vy:0,body:[0,0,0,0],left:[0,0,0,0],right:[0,0,0,0]}
+ return {x:240,y:660,vx:0,vy:0,bank:0,pitch:0,body:[0,0,0,0],left:[0,0,0,0],right:[0,0,0,0]}
 }
 function advanceRig(m,x,y,dt){
  const clamp=(n,k)=>Math.max(-k,Math.min(k,n))
- const vx=clamp((x-m.x)/Math.max(dt,.008),620),vy=clamp((y-m.y)/Math.max(dt,.008),620)
+ // Filter touch samples before deriving acceleration. Reverse faster than we settle.
+ function velocity(delta,previous){
+ const raw=clamp(delta/Math.max(dt,.004),900)
+ const tau=raw*previous<0?.009:raw===0?.044:.022
+ return previous+(raw-previous)*(-Math.expm1(-dt/tau))
+ }
+ const vx=velocity(x-m.x,m.vx),vy=velocity(y-m.y,m.vy)
+ const speed=Math.hypot(vx,vy)
+ const strength=Math.tanh(speed/235)/Math.max(1,speed)
+ m.bank=vx*strength
+ m.pitch=vy*strength
  const dx=vx-m.vx,dy=vy-m.vy
  m.x=x;m.y=y;m.vx=vx;m.vy=vy
  function spring(q,k,damping,fx,fy){
@@ -14,10 +24,10 @@ function advanceRig(m,x,y,dt){
  q[a]+=q[a+2]*dt/count
  }
  }
- spring(m.body,156,14,-dx*.13,-dy*.11)
+ spring(m.body,245,19,dx*.105,dy*.085)
  for(let side of [-1,1]){
  const q=side<0?m.left:m.right
- spring(q,335+side*18,8,-dx*.19,-dy*.24+side*dx*.044-Math.abs(dx)*.19)
+ spring(q,410+side*18,10,-dx*.135,-dy*.18+side*dx*.06-Math.abs(dx)*.16)
  }
 }
 const portraitCache=new Map()
@@ -47,15 +57,16 @@ function renderPortrait(ctx,image,column,row,m,time){
  }
  const src=portraitCache.get(key),out=buffer.data
  const a=m.left,b=m.right,t=m.body
- const lean=4*Math.tanh(t[0]/5),lift=3*Math.tanh(t[1]/5)
+ const lean=6.4*m.bank+2.4*Math.tanh(t[0]/4)
+ const lift=4.8*m.pitch+2*Math.tanh(t[1]/4)
  const lx=4*Math.tanh(a[0]/5),rx=4*Math.tanh(b[0]/5)
  const ly=6*Math.tanh(a[1]/6),ry=6*Math.tanh(b[1]/6)
  const breath=Math.sin(time*2.7)*.65
  for(let i=0;i<weights.length;i++){
  const [body,l,r,z,u,v]=weights[i]
  const perspective=150/(150-z)
- const dx=body*lean*(.8-v*.009)+(l*lx+r*rx)*.8
- const dy=body*(lift+breath+lean*u*.009)+(l*ly+r*ry)*.92
+ const dx=body*lean*(.9-v*.013)+(l*lx+r*rx)*.8
+ const dy=body*(lift+breath+lean*u*.016)+(l*ly+r*ry)*.92
  const light=1+(l*ly+r*ry)*v*.0014
  const x=Math.max(0,Math.min(114.99,u+58-dx*perspective))
  const y=Math.max(0,Math.min(114.99,v+71-dy*perspective))
