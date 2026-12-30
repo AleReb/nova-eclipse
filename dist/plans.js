@@ -84,9 +84,10 @@ function closePlan(){
 function navigatePlans(e){
  if(e.code==='Escape')closePlan()
  else if(crewPreview){
-  const {index,drive}=crewPreview
-  if(e.code==='ArrowLeft'||e.code==='ArrowRight')showCrew((index+(e.code==='ArrowRight'?1:2))%3)
-  else if(e.code==='ArrowUp'||e.code==='ArrowDown')setPreviewDrive(Math.max(-1,Math.min(1,drive+(e.code==='ArrowDown'?1:-1))))
+  const key=previewKeys.indexOf(e.code)
+  if(key>=0)setPreviewDrive(key)
+  else if(e.code==='KeyF')togglePoseSheet()
+  else if(e.code==='KeyQ'||e.code==='KeyE')showCrew((crewPreview.index+(e.code==='KeyQ'?2:1))%3)
   else if(/^[1-4]$/.test(e.key))setPreviewDamage(Number(e.key)-1)
   else return
  }
@@ -102,9 +103,33 @@ const damageLabels=['Intacto','Leve','Grave','Crítico']
 function highlightPreview(selector,active){
  panel.querySelectorAll(selector+' button').forEach((button,i)=>button.setAttribute('aria-pressed',String(i===active)))
 }
+const previewKeys=['ArrowLeft','ArrowUp','ArrowRight','KeyR','ArrowDown','KeyS']
+const previewLabels=['Izquierda','Avanzar','Derecha','Respirar','Retroceder','Secuencia']
+const driveVectors=[[-1,0],[0,-1],[1,0],[0,0],[0,1]]
+const demoFlight=[
+ [.45,3],[1.32,0],[2.24,2],[2.78,3],[3.68,1],[4.62,4],
+ [5.14,3],[5.71,2],[6.29,0],[9.6,3]
+]
+function togglePoseSheet(){
+ const demo=crewPreview
+ demo.sheet=!demo.sheet
+ demo.canvas.width=demo.canvas.height=demo.sheet?342:114
+ demo.c.imageSmoothingEnabled=false
+ demo.c.translate(-6,-5)
+ const button=panel.querySelector('#toggleSheet')
+ button.textContent=demo.sheet?'Animación':'Ver poses'
+ button.setAttribute('aria-pressed',String(demo.sheet))
+}
 function setPreviewDrive(value){
+ // Repeating a direction replays its initial impulse from the center.
+ if(value===crewPreview.drive&&value<5){
+  const previous=crewPreview.rig
+  crewPreview.rig=createRig()
+  if(value!==3)crewPreview.rig.elapsed=previous.elapsed
+ }
  crewPreview.drive=value
- highlightPreview('.driveTabs',value+1)
+ crewPreview.timer=0
+ highlightPreview('.driveTabs',value)
 }
 function setPreviewDamage(level){
  const demo=crewPreview
@@ -115,14 +140,15 @@ function setPreviewDamage(level){
  demo.canvas.setAttribute('aria-label',crew[demo.index].name+' · Casco '+demo.p.hp+' %')
 }
 function showCrew(index=hull){
- const person=crew[index],drive=crewPreview?.drive??0,level=crewPreview?.level??0
+ const person=crew[index],drive=crewPreview?.drive??5,level=crewPreview?.level??0
+ const sheet=crewPreview?.sheet??false
  const tabs=(items,selected)=>items.map((name,i)=>
   '<button aria-pressed="'+(i===selected)+'">'+name+'</button>').join('')
- const html='<header><h2>Pilotos</h2><button class="closePlan">PLANOS</button></header>'+
+ const html='<header><h2>Pilotos</h2><button id="toggleSheet" aria-pressed="false">Ver poses</button><button class="closePlan">PLANOS</button></header>'+
   '<nav aria-label="Pilotos" class="crewTabs">'+tabs(pilots,index)+'</nav>'+
   '<div class="pilotName"><b>'+person.name+'</b><span>'+person.role+' · '+person.ability+'</span></div>'+
   '<canvas width="114" height="114" class="crewSprite" role="img"></canvas>'+
-  '<nav aria-label="Movimiento" class="driveTabs">'+tabs(['Avanzar','Reposo','Retroceder'],drive+1)+'</nav>'+
+  '<nav aria-label="Movimiento" class="driveTabs">'+tabs(previewLabels,drive)+'</nav>'+
   '<div class="damageCaption">Daño del casco</div>'+
   '<nav aria-label="Daño del casco" class="damageTabs">'+tabs(damageLabels,level)+'</nav>'+
   '<footer class="crewActions"><button id="testAlert">Alerta</button><button id="testHit">Impacto</button>'+
@@ -133,11 +159,13 @@ function showCrew(index=hull){
  c.translate(-6,-5)
  c.imageSmoothingEnabled=false
  const rig=createRig(),p={max:100,hp:100,alarm:0,hurt:0,shield:0}
- crewPreview={index,drive,canvas,c,rig,p}
+ crewPreview={index,drive,canvas,c,rig,p,timer:0,sheet:false}
+ panel.querySelector('#toggleSheet').onclick=togglePoseSheet
+ if(sheet)togglePoseSheet()
  setPreviewDamage(level)
  panel.querySelector('.closePlan').onclick=closePlan
  panel.querySelectorAll('.crewTabs button').forEach((b,i)=>b.onclick=()=>showCrew(i))
- panel.querySelectorAll('.driveTabs button').forEach((b,i)=>b.onclick=()=>setPreviewDrive(i-1))
+ panel.querySelectorAll('.driveTabs button').forEach((b,i)=>b.onclick=()=>setPreviewDrive(i))
  panel.querySelectorAll('.damageTabs button').forEach((b,i)=>b.onclick=()=>setPreviewDamage(i))
  panel.querySelector('#testAlert').onclick=()=>{p.alarm=.75;p.hurt=0}
  panel.querySelector('#testHit').onclick=()=>{
@@ -148,10 +176,28 @@ function showCrew(index=hull){
 }
 function animateCrew(dt){
  if(!crewPreview||!avatars.naturalWidth)return
- const {index,drive,c,rig,p}=crewPreview
- advanceRig(rig,rig.x,rig.y+[330,390,260][index]*drive*dt,dt)
+ const {index,drive,c,rig,p,sheet}=crewPreview
+ crewPreview.timer=(crewPreview.timer+dt)%demoFlight[demoFlight.length-1][0]
+ const move=drive===5?demoFlight.find(([end])=>crewPreview.timer<end)[1]:drive
+ const [dx,dy]=driveVectors[move],distance=[330,390,260][index]*dt
+ advanceRig(rig,rig.x+dx*distance,rig.y+dy*distance,dt)
  p.alarm=Math.max(0,p.alarm-dt)
  p.hurt=Math.max(0,p.hurt-dt)
- renderPortrait(c,index,p,rig)
- drawCockpitDamage(c,p,rig,damageTier(p.hp,p.max))
+ const damage=damageTier(p.hp,p.max)
+ if(!sheet){
+  renderPortrait(c,index,p,rig)
+  drawCockpitDamage(c,p,rig,damage)
+ }else{
+  const active=shownCell(rig)
+  for(let cell=0;cell<9;cell++){
+   c.save()
+   c.translate(cell%3*114,Math.floor(cell/3)*114)
+   renderPortrait(c,index,p,rig,cell)
+   drawCockpitDamage(c,p,rig,damage)
+   c.strokeStyle=cell===active?colors[index]:'#090e23'
+   c.lineWidth=cell===active?4:2
+   c.strokeRect(8,7,110,110)
+   c.restore()
+  }
+ }
 }
