@@ -57,6 +57,15 @@ function meter(x,y,width,height,parts,fraction,ink){
  }
 }
 function progressReadout(){
+ if(survival){
+  if(!survival.duo){
+   const left=Math.ceil(Math.max(0,duration-time))
+   return {fraction:time/duration,ink:'#77f9c4',title:'Resiste',value:'0:'+String(left).padStart(2,'0')}
+  }
+  const hp=enemies.reduce((sum,e)=>e.type===3?sum+e.hp:sum,0)
+  const fraction=Math.max(0,hp/survival.maxHp)
+  return {fraction,ink:'#ff728b',title:'Dúo',value:Math.ceil(fraction*100)+'%'}
+ }
  if(stage===5){
   const boss=enemies.find(e=>e.type===3)
   const fraction=boss?Math.max(0,boss.hp/bossHealth()):0
@@ -66,12 +75,12 @@ function progressReadout(){
   const count=enemies.length
   return {fraction:count/Math.max(1,count,sweepSize),ink:'#ffcb65',title:count===1?'Enemigo':'Enemigos',value:String(count),cleanup:true}
  }
- return {fraction:time/duration,ink:risk?'#ff865d':'#46ebde',title:'Sector '+stage+'/5',value:'0:'+String(Math.ceil(duration-time)).padStart(2,'0')}
+ return {fraction:time/duration,ink:risk?'#ff865d':'#46ebde',title:training?zones[campaign.zone].name:'Sector '+stage+'/5',value:'0:'+String(Math.ceil(duration-time)).padStart(2,'0')}
 }
 let lastStatus=''
 function drawProgress(){
  const info=progressReadout()
- consoleText((lap<10?'Vuelta ':'V. ')+lap,133,84,'#c1cfe8',2,95)
+ consoleText(survival?'Ola '+survival.index:training?'Prueba':(lap<10?'Vuelta ':'V. ')+lap,133,84,'#c1cfe8',2,95)
  consoleText(info.title,235,84,info.ink,2,118)
  consoleText(info.value,405,84,'#fffbda',2,47,true)
  rect(132,103,275,17,'#405275')
@@ -79,7 +88,8 @@ function drawProgress(){
  meter(135,106,271,11,info.cleanup?Math.max(1,sweepSize):27,info.fraction,info.ink)
  if(mode==='play'){
   const task=assignment?' · '+objectiveText(assignment):''
-  const status=pilots[hull]+' · Vida '+player.hp+'/'+player.max+' · Vuelta '+lap+' · '+info.title+' '+info.value+task+' · '+score+' puntos'
+  const phase=training?'Simulador':survival?flightName():'Vuelta '+lap
+  const status=pilots[hull]+' · Vida '+player.hp+'/'+player.max+' · '+phase+' · '+info.title+' '+info.value+task+' · '+score+' puntos'
   if(status!==lastStatus){canvas.setAttribute('aria-label',status);lastStatus=status}
  }
 }
@@ -97,9 +107,12 @@ function drawBoosts(p){
 }
 function drawObjective(){
  const task=assignment,done=task?.complete
- const icon=!task?'boss':done?'check':task.icon
- const color=!task?'#ff788e':done?'#82ffac':task.color
- const message=!task?'Guardián':done?task.label+' OK':objectiveText(task)
+ const field=!task&&!survival&&stage!==5
+ const icon=field?['bolt','wing','core'][campaign.zone]:!task?'boss':done?'check':task.icon
+ const color=field?zones[campaign.zone].ink:!task?'#ff788e':done?'#82ffac':task.color
+ const enemy=enemies.find(e=>e.type===3)
+ const status=enemy?.shield>0?'Escudo':enemy?.charge?'Embestida':enemy?.forge>0?'Fábrica':'Guardián'
+ const message=field?['Tormenta','Capital','Asteroides'][campaign.zone]:survival?'Dúos '+survival.beaten:!task?status:done?task.label+' OK':objectiveText(task)
  const flash=noticeTime>0&&notice!=='RUPTURA'
  const pickup=flash&&supplies.find(item=>item.name.toUpperCase()===notice)
  const badge=flash?(pickup||{icon:notice==='REBUFO'?'engine':'check',color:noticeInk}):{icon,color}

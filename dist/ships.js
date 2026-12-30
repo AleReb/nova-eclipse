@@ -62,8 +62,9 @@ function salvo(craft,level,round){
 }
 function firePrimary(p,heavy){
  const craft=currentCraft()
+ const lance=p.evolutions.lance&&p.salvo%6===0
  for(const shot of salvo(craft,p.barrels,p.salvo)){
-  shots.push({heavy,x:p.x+shot.dx,y:p.y+shot.dy,vx:shot.vx,vy:shot.vy,
+  shots.push({heavy,lance,x:p.x+shot.dx,y:p.y+shot.dy,vx:shot.vx,vy:shot.vy,
    weight:shot.weight,hit:new Set()})
  }
  for(let i=1;i<=p.wings;i++)for(const side of [-1,1]){
@@ -106,21 +107,21 @@ function drawSprite(c,art,x,y,width,height){
  c.drawImage(art,Math.round(x-w/2),Math.round(y-h/2),w,h)
 }
 const guardians=['Centinela','Mantis','Fundición']
-function hostileLine(){return (picked[hull]+lap-1)%series.length}
+function hostileLine(){return training&&training.id<3?training.id:(picked[campaign.lead]+lap-1)%series.length}
 function guardianName(){return guardians[hostileLine()]}
 function paintEnemy(e){
  const kind=e.type
- const key=series[hostileLine()]+(e.swarm?8:kind===3?9:kind+4)
+ const key=series[e.identity??e.line??(stage===5?hostileLine():campaign.zone)]+(e.swarm?8:kind===3?9:kind+4)
  const art=texture(key)
  if(!art)return false
- const span=e.swarm?29:[39,48,64,142][kind]
+ const span=e.swarm?29:[39,48,64,e.slot?107:142][kind]
  const width=Math.min(span,span*art.width/art.height)
  const height=width*art.height/art.width
  ctx.save()
  ctx.translate(Math.round(e.x),Math.round(e.y))
  if(kind!==3&&!e.swarm)ctx.rotate(Math.round(Math.cos(e.age*2)*2)*.032)
  drawSprite(ctx,art,0,0,width,height)
- if(!e.swarm&&e.cool<.28&&e.y>138){
+ if(!e.charge&&!e.swarm&&e.cool<.28&&e.y>138){
   const wind=Math.min(1,1-e.cool/.28)
   ctx.globalAlpha=.38+wind*.48
   disk(0,0,(kind===3?12:5)*wind,'#ff7039')

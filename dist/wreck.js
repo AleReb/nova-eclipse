@@ -34,7 +34,7 @@ function advanceWreck(dt){
  if(age<.21&&w.age>=.21)effect('boom',.68,0)
  if(w.age>=1.64){
   wreck=null
-  pilotSelect(hull,picked[hull],{lap,stage,score,kills,best,rescued:Math.min(3,lap-1),unlocked})
+  flightLost()
  }
 }
 // Layer expanding fireballs, cooled shells and a hollow pressure wave on a

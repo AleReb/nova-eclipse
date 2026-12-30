@@ -119,12 +119,15 @@ function drawContact(enemy){
 function routeButton(red){
  const order=dispatchDeck[red?1:0]
  const color=red?'#ff8e6e':'#6dffea'
+ const destination=nextZone(red)
+ const place=zones[destination]
  const heading=red?'Brecha roja':'Ruta segura'
- const detail=red?'Más enemigos y puntos por baja ×2. Al salir, elige una cápsula o 1.500 puntos.':'Menos enemigos y puntuación normal por baja.'
- const routeIcon=iconHTML(red?'danger':'path',color)
+ const detail=red?'Bajas ×2 · Cápsula o 1.500 pts al salir':'Oleadas normales · Menos enemigos'
  const mission=iconHTML(order.id,order.color,false)
- return '<div class="flightOption" style="--route:'+color+'"><div class="routeTitle">'+routeIcon+
- '<b>'+heading+'</b><kbd>'+(red?2:1)+'</kbd></div><p>'+detail+'</p>'+
+ const photo='<i class="routePhoto" style="background-position:'+destination*50+'% center"><img src="pixels/'+series[destination]+(destination+4)+'.png" alt=""></i>'
+ return '<div class="flightOption" style="--route:'+color+'"><div class="routeTitle">'+photo+
+ '<div><small>'+heading+'</small><b>'+place.name+'</b></div><kbd>'+(red?2:1)+'</kbd></div>'+
+ '<p><span>'+place.fleet+' · '+place.event+'</span>'+detail+'</p>'+
  '<div class="sideJob">'+mission+'<div><b style="color:'+order.color+'">'+order.label+
  '<span>+'+(red?'2.000':'1.000')+' pts</span></b>'+order.action+'</div></div></div>'
 }

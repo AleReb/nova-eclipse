@@ -57,7 +57,7 @@ function briefing(){
  const c=crew[hull]
  menu('story','<div class="scene"></div><article><small>ÓRBITA DE FARO · 2186</small><h2>El último convoy</h2>'+
  '<p>Al comenzar el eclipse, el Guardián de la estación Faro abrió fuego contra las naves que debía proteger. Tres transportes civiles quedaron atrapados dentro del anillo.</p>'+
- '<p>Cruza cuatro sectores y destruye al Guardián para rescatar un transporte por vuelta. Completa los encargos de radio si buscas más puntos.</p>'+
+ '<p>Cruza cuatro sectores y destruye al Guardián para rescatar un transporte por vuelta. Si tu nave cae, otra piloto puede tomar el relevo. Tras el tercer rescate se abre la supervivencia.</p>'+
  '<div class="radio">'+portrait(hull)+'<div><b>'+c.name+'</b><br>'+c.voice+'</div></div></article>',
  [['DESPEGAR CON '+pilots[hull].toUpperCase(),()=>{try{localStorage.novaBriefing='seen'}catch{}start()}],['VOLVER',homeScreen]])
 }

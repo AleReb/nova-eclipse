@@ -1,7 +1,7 @@
 // Run with node tools/test-dispatch.cjs from the site root.
 const fs=require('node:fs')
 const assert=require('node:assert/strict')
-const code=['pixels','hud','dispatch','arsenal','mission','ships','pilot']
+const code=['battle','effects','expedition','evolutions','wreck','pixels','hud','dispatch','arsenal','mission','ships','pilot']
  .map(name=>fs.readFileSync('dist/'+name+'.js','utf8')).join('\n')
 const game=fs.readFileSync('dist/index.html','utf8').split('<script>').pop().split('</script>')[0]
 const fixtures=`

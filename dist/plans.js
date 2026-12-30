@@ -35,7 +35,7 @@ function showPlans(sheet=picked[hull],role=0){
   const craft=role<=3?shipCatalog[role-1][sheet]:null
   const title=craft?pilots[role-1]+' / '+craft.name:role===9?guardians[sheet]:roles[role-1]
   content='<div class="focusPlan"><b>'+code+'</b><img src="pixels/'+code+'.png" alt="'+title+'"><small>'+directions[sheet]+'</small></div>'+
-   '<div class="planInfo"><h3>'+title+'</h3><p>'+(craft?craft.pattern:missionNotes[role-1])+'</p></div>'+
+   '<div class="planInfo"><h3>'+title+'</h3><p>'+(craft?craft.pattern:role===9?bossGuide[sheet].tip:missionNotes[role-1])+'</p></div>'+
    '<div class="gridPlan mini">'+series.map((_,i)=>planTile(i,role,true)).join('')+'</div>'+
    '<footer><button id="pin" aria-pressed="'+favorites.has(code)+'">'+(favorites.has(code)?'★ QUITAR ':'☆ MARCAR ')+code+'</button>'+
    (craft?'<button class="cta" id="tryCraft">VER EN HANGAR</button>':'<button class="cta" id="backPlan">VER FLOTA</button>')+'</footer>'
@@ -74,7 +74,7 @@ function showPlans(sheet=picked[hull],role=0){
  }
 }
 function clearPlanLink(){
- if(['#planos','#pilotos'].includes(location.hash))history.replaceState(null,'',location.pathname+location.search)
+ if(['#planos','#pilotos','#simulador'].includes(location.hash))history.replaceState(null,'',location.pathname+location.search)
 }
 function closePlan(){
  if(crewPreview){clearPlanLink();showPlans(activeSheet)}

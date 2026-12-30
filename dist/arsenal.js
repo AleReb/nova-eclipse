@@ -44,6 +44,7 @@ function statsFor(levels){
 function configure(){
  const p=player
  Object.assign(p,statsFor(p.modules))
+ p.evolutions=combinations(p.modules)
  // At extreme rates bundle excess pulses into the same shot to limit screen clutter.
  const rate=p.baseRate*p.rateFactor
  p.rate=Math.min(.185/.058,rate)
@@ -53,7 +54,7 @@ function shotDamage(s,p){
  if(s.escort)return p.escortDamage
  if(s.radial)return .8
  const damage=s.wing?p.wingDamage:s.weight*p.cannonDamage/p.barrels
- return (s.heavy?2:1)*p.power*damage
+ return (s.heavy?2:1)*(s.lance?1.2:1)*p.power*damage
 }
 function percent(value){
  return Number((value*100).toFixed(2)).toLocaleString('es-CL')+' %'
@@ -103,7 +104,9 @@ function choose(bonus=false){
  const choices=randomSelection(options,3).map((id,i)=>{
   const rank=p.modules[id]+1,item=modules[id]
   const name=item.name+' · NV '+rank
-  return [card({...item,name,detail:upgradeDetail(id,rank)},i),()=>{
+  const note=recipeNote(id)
+  const detail=upgradeDetail(id,rank).replaceAll(' %','&nbsp;%')+(note?'<em>'+note+'</em>':'')
+  return [card({...item,name,detail},i),()=>{
    p.modules[id]++;configure();after()
   }]
  })
@@ -121,17 +124,26 @@ function pause(){
   const listen=muted?'':'<button class="listen" data-supply="'+index+'" aria-label="Escuchar '+item.name+'">'+controlIcon('sound')+'</button>'
   return '<div>'+iconHTML(item.icon,item.color)+'<div><b>'+item.name+'</b><span>'+item.detail+'</span></div><kbd style="color:'+item.color+'">'+status+'</kbd>'+listen+'</div>'
  }).join('')
- const goal=assignment?assignmentCard(assignment,assignment.complete):'<p>Destruye a '+guardianName()+' para abrir el paso.</p>'
- menu('paused',sectorTrack()+'<h2>Pausa</h2>'+goal+'<p>'+pilots[hull]+' / '+currentCraft().name+' · '+crew[hull].ability+'<br>'+crew[hull].skill+'</p>'+inventory()+'<div class="guide">'+guide+'<p>Ráfaga y Nova se combinan. Cada cápsula suma 4 s.</p></div><p>Blindaje ×'+factor(lap)+' · '+score+' pts · '+kills+(kills===1?' baja':' bajas')+'</p>',[['CONTINUAR',play]])
+ const boss=stage===5?bossGuide[hostileLine()]:null
+ const brief=survival?'Resiste la oleada y vence al dúo.':boss?boss.tip:zones[campaign.zone].tip
+ const goal=assignment?assignmentCard(assignment,assignment.complete):'<p>'+brief+'</p>'
+ const header=training?'<small>SIMULADOR · PRÁCTICA</small>':survival?'<small>SUPERVIVENCIA · OLEADA '+survival.index+'</small>':sectorTrack()
+ const pilot=pilots[hull]+' / '+currentCraft().name+' · '+crew[hull].ability
+ const extra=training?'<button class="exitFlight">SALIR DEL SIMULADOR</button>':survival?'<button class="exitFlight">FINALIZAR PATRULLA</button>':''
+ menu('paused',header+'<h2>Pausa</h2>'+goal+'<p>'+pilot+'<br>'+crew[hull].skill+'</p>'+inventory()+
+ '<div class="guide">'+guide+'</div><p>Blindaje ×'+factor(Math.min(lap,11))+' · '+score+' pts · '+kills+(kills===1?' baja':' bajas')+'</p>'+
+ '<div class="pauseActions"><button class="resume">CONTINUAR</button><button class="recipesBtn">EVOLUCIONES</button></div>'+extra,[])
+ panel.querySelector('.resume').onclick=play
+ panel.querySelector('.recipesBtn').onclick=showRecipes
+ if(extra)panel.querySelector('.exitFlight').onclick=training?showTraining:survivalResult
  panel.querySelectorAll('.listen').forEach(button=>{
   button.onclick=()=>previewSupply(supplies[Number(button.dataset.supply)],button)
  })
 }
 function barrage(e,p){
- const boss=e.type===3
- const limit=(boss?54:30)+Math.min(50,(lap-1)*12)
+ const limit=bulletCap(false)
  const angle=Math.atan2(p.y-e.y,p.x-e.x)
- const count=Math.min([1,3,5,10][e.type]+Math.min(lap-1,4)*(boss?4:2),limit-threats.length)
+ const count=Math.min([1,3,5][e.type]+Math.min(lap-1,4)*2,limit-threats.length)
  if(count<1)return
  const radial=e.type>=2
  const phase=time+(e.round||0)*.17
@@ -139,7 +151,6 @@ function barrage(e,p){
   const a=radial?phase+i*2*pi/count:angle+(i-(count-1)/2)*(lap===1?.28:.20)
   threats.push({x:e.x,y:e.y,vx:Math.cos(a)*175,vy:Math.sin(a)*175})
  }
- if(boss&&threats.length<limit)threats.push({x:e.x,y:e.y,vx:245*Math.cos(angle),vy:245*Math.sin(angle)})
  e.round=(e.round||0)+1
- e.cool=(boss?(e.hp<bossHealth()/2?.75:1.05):2.7)/pressure.fireRate
+ e.cool=2.7/pressure.fireRate
 }
