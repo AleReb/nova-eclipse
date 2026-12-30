@@ -6,7 +6,7 @@ function difficulty(orbit){
  const density=Math.min(2.35,1.22**n)
  return {
   armor, boss:Math.round(165*armor),
-  density, fireRate:Math.min(1.85,1.10**n),
+  density, fireRate:Math.min(1.9,1.20**n),
   bulletSpeed:Math.min(1.52,1.065**n),
   pursuit:Math.min(166,79*1.105**n),
   squadSize:Math.min(9,Math.round(2*1.38**n)),
@@ -26,7 +26,7 @@ const crew=[
  },
  {
   name:'Vera Cruz',role:'Mensajera orbital',ability:'Rebufo',
-  skill:'Si una bala te roza sin dañarte, disparas un 35 % más rápido durante 2 s.',
+  skill:'Al esquivar por poco, +35 % de cadencia durante 2 s. Se recarga en 5 s.',
   bio:'Aprendió a volar entre las grúas del astillero. Su hermano pilota la última nave del convoy.',
   voice:'«Cuando veas mi estela, acelera. Yo me ocupo del resto».',
   ending:'La última nave cruza a toda velocidad. Vera reconoce la risa de su hermano entre la estática.'
