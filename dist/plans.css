@@ -72,3 +72,16 @@ section.plans{
 .plans .driveTabs button{width:100%;padding:2.5cqw 0}
 .plans:has(.crewSprite){gap:2cqw}
 .plans .crewSprite{width:65cqw;height:65cqw}
+
+/* Portrait and matching flight controls fit the portrait game viewport. */
+.plans:has(.flightDeck){gap:1.65cqw}
+.flightDeck{display:grid;grid-template-columns:61cqw 27.5cqw;width:91%;gap:2.5cqw}
+.flightDeck .crewSprite{width:61cqw;height:61cqw;margin:0}
+.flightDeck aside{display:flex;flex-direction:column;justify-content:space-between;align-items:stretch}
+.flightDeck #demoShip{width:27.5cqw;height:27.5cqw;outline:1px solid #536687;cursor:grab}
+.flightDeck #demoShip:active{cursor:grabbing;outline-color:var(--tint)}
+.plans .flightDeck small{letter-spacing:0;white-space:nowrap;font:500 3.15cqw Arial;color:#c7d9f6;text-align:center}
+.plans .flightDeck aside button{width:100%;font-size:3cqw;padding:1.55cqw 0}
+.plans:has(.flightDeck) .driveTabs button{padding:1.95cqw 0}
+.plans:has(.flightDeck) .crewActions{margin-top:.4cqw;display:grid;grid-template-columns:1fr 1fr 1fr 1.26fr;gap:1.3cqw}
+.plans .crewActions button,.plans .crewActions #crewHangar{width:100%;font-size:3.1cqw}

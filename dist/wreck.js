@@ -30,7 +30,7 @@ function beginWreck(){
 function advanceWreck(dt){
  const w=wreck,age=w.age
  w.age+=dt
- advanceRig(motion,player.x,player.y,dt)
+ advanceRig(motion,player.x,player.y,dt,player)
  if(age<.21&&w.age>=.21)effect('boom',.68,0)
  if(w.age>=1.64){
   wreck=null

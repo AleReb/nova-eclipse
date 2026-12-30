@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="../">
+<title>Movimiento en cabina · Nova Eclipse</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#070c1c;color:#dbe6fc;font:17px/1.55 system-ui,sans-serif}
+main{width:min(93%,810px);margin:auto;padding:32px 0 70px}
+header,.bar{display:flex;justify-content:space-between;align-items:center;gap:14px}
+header{border-bottom:1px solid #40506a;padding-bottom:14px}
+header a{font:italic 1000 clamp(19px,5vw,28px) Arial;text-decoration:none;color:#fff0d2}
+em{color:#ff785a}h1,h2{font:italic 900 clamp(32px,7vw,50px)/1.1 Arial;color:#fff2d9;margin:28px 0 12px}
+h2{font-size:clamp(24px,5vw,30px);margin-top:32px}
+p{margin:0 0 14px}strong,a{color:#86f8ef}
+header a:last-child,button{font:700 15px/1.35 monospace;color:#87fff0;background:#142c44;border:1px solid #559eae;padding:10px 12px;cursor:pointer}
+button:hover,a:hover{text-decoration:underline}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(5px,1.7vw,14px);margin:24px 0 6px}
+figure{margin:0;text-align:center;color:#6decff}
+figure:nth-child(2){color:#ffb350}figure:nth-child(3){color:#ff94e9}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated;border:1px solid currentColor}
+figcaption{font:bold italic 19px Arial;padding-top:6px}
+.bar{color:#f8d694;font:700 15px monospace;background:#101a32;padding:8px 12px;margin:12px 0}
+.bar button{padding:6px 10px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;margin:16px 0;font-size:clamp(14px,3.7vw,17px)}
+th,td{text-align:right;border-bottom:1px solid #38455f;padding:10px 4px}th:first-child,td:first-child{text-align:left}
+th{color:#ffe3b9;background:#121e37}small{font-size:15px;display:block;color:#bdcce6}
+@media(max-width:440px){main{padding-top:16px}header a:last-child{font-size:14px;padding:8px}header{gap:4px}th,td{padding:8px 2px}}
+</style></head>
+<body><main>
+<header><a href="./">NOVA <em>ECLIPSE</em></a><a href="./#pilotos">Probar maniobras</a></header>
+<h1>Movimiento en cabina</h1>
+<p>Observa la cintura cuando la nave cambia de dirección. El cinturón queda sujeto al asiento. El abdomen inicia el giro, el pecho lo sigue y la cabeza tarda un poco más en recuperar el equilibrio.</p>
+<div class="grid">
+<figure><canvas width="342" height="342" aria-label="Mika durante la maniobra"></canvas><figcaption>Mika</figcaption></figure>
+<figure><canvas width="342" height="342" aria-label="Vera durante la maniobra"></canvas><figcaption>Vera</figcaption></figure>
+<figure><canvas width="342" height="342" aria-label="Nyx durante la maniobra"></canvas><figcaption>Nyx</figcaption></figure>
+</div>
+<div class="bar"><span id="status">Preparando cabinas</span><button id="pause">Pausa</button></div>
+<small>Las tres pilotos siguen la misma secuencia a media velocidad. Cada nave conserva su velocidad de juego. Los retratos usan el mismo código que la partida.</small>
+<h2>Qué se corrigió</h2>
+<p><strong>Inercia.</strong> La simulación mide el desplazamiento de la nave en dos ejes. Filtra la aceleración y sus cambios bruscos para que el arrastre táctil no produzca sacudidas continuas. Si la nave acelera a la derecha, la piloto se desplaza inicialmente hacia la izquierda. A velocidad constante recupera la postura.</p>
+<p><strong>Frenada e inversión.</strong> Al avanzar, la espalda se apoya en el asiento. Al frenar, el torso se inclina hacia el arnés. Una inversión conserva el impulso anterior. Dos órdenes opuestas simultáneas se cancelan en ese eje. Si la nave ya se desplazaba, se ve la frenada.</p>
+<p><strong>Diagonales e impactos.</strong> La inclinación y la flexión se calculan juntas. Un golpe suma un impulso a la postura actual. El escudo reduce ese impulso. Con daño persistente, la postura se encorva y aumenta el ritmo respiratorio. Una reparación permite recuperar la postura gradualmente.</p>
+<h2>Prueba de las tres pilotos</h2>
+<p>La tabla muestra el desplazamiento lateral máximo del centro de los ojos, en píxeles del retrato de 114 × 114. Se midió en el modelo de movimiento, antes de redondear los píxeles para dibujarlos.</p>
+<table>
+<thead><tr><th>Piloto</th><th>Gradual</th><th>Arranque</th><th>Inversión</th></tr></thead>
+<tbody id="results"></tbody>
+</table>
+<small>El cálculo se repite al abrir esta página, con 60 pasos por segundo y el casco intacto. La aceleración gradual tarda 0,6 segundos en alcanzar la velocidad de la nave. La inversión cambia directamente de una velocidad a la opuesta. Los valores describen la animación del juego y no constituyen mediciones de fuerzas G.</small>
+<h2>Poses y fotogramas</h2>
+<p>Las 18 secuencias del inventario original suman 496 fotogramas por piloto y 1.488 para las tres. Ese inventario mezclaba poses, duraciones y estados que pueden ocurrir juntos, como respirar durante una frenada.</p>
+<p>La revisión conserva los nueve dibujos base por piloto y las 72 fases de respiración. Proyecta la posición de la zona lumbar, el torso y la cabeza sobre los sprites y calcula las posiciones intermedias durante el vuelo. Así, una nueva maniobra puede empezar en cualquier punto de la anterior. Los guantes y la hebilla permanecen fijos.</p>
+<p>La cadencia de dibujo depende del dispositivo. El cálculo del movimiento se divide en intervalos de hasta 1/240 de segundo. En las pruebas a 30, 60, 120 y 240 Hz, el desplazamiento máximo de la cabeza durante el arranque varió menos de 0,2 píxeles en cada piloto.</p>
+<h2>Cómo comprobarlo</h2>
+<p>En <a href="./#pilotos">Pilotos</a>, elige <strong>Inversión</strong> y activa <strong>Articulaciones</strong>. Compara el recorrido con <strong>Giro suave</strong>. Luego prueba <strong>Diagonal</strong> y pulsa <strong>Impacto</strong> con y sin escudo. También puedes arrastrar la nave para improvisar una maniobra y pausar en cualquier postura.</p>
+</main>
+<script src="pilot.js"></script><script src="cockpit.js"></script>
+<script>
+const avatars=new Image()
+avatars.src='pixels/crew.png'
+const profiles=[['Mika',330],['Vera',390],['Nyx',260]]
+const statusText=document.querySelector('#status'),toggle=document.querySelector('#pause')
+const player={hp:100,max:100,hurt:0,alarm:0}
+const pilots=profiles.map(([name,speed],index)=>{
+ const context=document.querySelectorAll('canvas')[index].getContext('2d')
+ context.setTransform(3,0,0,3,-18,-15)
+ context.imageSmoothingEnabled=false
+ const sample=createRig(index),center=poseJoints(sample)[0]
+ function peak(sign,ramp=false){
+  let maximum=0
+  for(let frame=1;frame<=60;frame++){
+   const velocity=sign*speed*(ramp?Math.min(1,frame/36):1)
+   advanceRig(sample,sample.x+velocity/60,sample.y,1/60,player)
+   maximum=Math.max(maximum,Math.abs(poseJoints(sample)[0]-center))
+  }
+  return maximum.toFixed(1).replace('.',',')
+ }
+ const start=peak(1),reverse=peak(-1)
+ peak(0)
+ const row=document.querySelector('#results').insertRow()
+ for(const label of [name,peak(1,true),start,reverse])row.insertCell().textContent=label
+ return {context,speed,rig:createRig(index)}
+})
+const moves=[[.5,0,0,'Reposo'],[.5,1,0,'Arranque a la derecha'],[.95,-1,0,'Inversión a la izquierda'],[.62,0,0,'Frenada lateral'],[.45,1,-1,'Diagonal y avance'],[.92,0,0,'Frenada'],[.45,0,1,'Retroceso'],[.85,0,0,'Recuperación']]
+let segment=0,clock=0,previous=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches
+function label(){toggle.textContent=paused?'Reanudar':'Pausa'}
+toggle.onclick=()=>{paused=!paused;label()}
+label()
+function frame(now){
+ const dt=paused?0:Math.min(.034,(now-previous)/1000)*.5
+ previous=now
+ const [duration,x,y,title]=moves[segment]
+ if(statusText.textContent!==title)statusText.textContent=title
+ for(const {context,rig,speed} of pilots){
+  advanceRig(rig,rig.x+x*speed*dt,rig.y+y*speed*dt,dt,player)
+  renderPortrait(context,rig.pilot,player,rig)
+ }
+ clock+=dt
+ if(clock>=duration){clock-=duration;segment=(segment+1)%moves.length}
+ requestAnimationFrame(frame)
+}
+Promise.all([avatars,...poseSheets,...suitSheets].map(art=>art.decode())).then(()=>requestAnimationFrame(frame))
+</script></body></html>

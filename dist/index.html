@@ -278,7 +278,7 @@ function update(dt){
  let p=player;time+=dt;spawn-=dt;fire-=dt;p.safe-=dt
  for(let [axis,a,b,c,d,min,max] of [['x','ArrowLeft','KeyA','ArrowRight','KeyD',17,463],['y','ArrowUp','KeyW','ArrowDown','KeyS',158,770]])
  p[axis]=Math.min(max,Math.max(min,p[axis]+dt*[330,390,260][hull]*(!!(keys[c]||keys[d])-!!(keys[a]||keys[b]))))
- advanceRig(motion,p.x,p.y,dt)
+ advanceRig(motion,p.x,p.y,dt,p)
  systems(dt);updateEscorts(dt)
  if(fire<=0){
  effect("laser",.075,.16)
