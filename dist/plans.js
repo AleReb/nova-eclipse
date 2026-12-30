@@ -84,10 +84,10 @@ function closePlan(){
 function navigatePlans(e){
  if(e.code==='Escape')closePlan()
  else if(crewPreview){
-  const {index,state}=crewPreview
-  if(e.code==='ArrowLeft'||e.code==='ArrowRight')showCrew((index+(e.code==='ArrowRight'?1:2))%3,state)
-  else if(e.code==='ArrowUp'||e.code==='ArrowDown')showCrew(index,(state+(e.code==='ArrowDown'?1:2))%3)
-  else if(/^[1-3]$/.test(e.key))showCrew(index,Number(e.key)-1)
+  const {index,drive}=crewPreview
+  if(e.code==='ArrowLeft'||e.code==='ArrowRight')showCrew((index+(e.code==='ArrowRight'?1:2))%3)
+  else if(e.code==='ArrowUp'||e.code==='ArrowDown')setPreviewDrive(Math.max(-1,Math.min(1,drive+(e.code==='ArrowDown'?1:-1))))
+  else if(/^[1-4]$/.test(e.key))setPreviewDamage(Number(e.key)-1)
   else return
  }
  else if(e.code==='ArrowLeft'||e.code==='ArrowRight')showPlans((activeSheet+(e.code==='ArrowRight'?1:2))%3,focusedRole)
@@ -96,22 +96,62 @@ function navigatePlans(e){
  e.preventDefault()
 }
 
-// Preview the same nine frames as the live cockpit without changing the loadout.
-function showCrew(index=hull,state=0){
- const person=crew[index],reactions=['En vuelo','Alerta','Impacto']
+// Use an independent rig so the viewer can rehearse a maneuver without
+// spending health, selecting a different ship or touching the live run.
+const damageLabels=['Intacto','Leve','Grave','Crítico']
+function highlightPreview(selector,active){
+ panel.querySelectorAll(selector+' button').forEach((button,i)=>button.setAttribute('aria-pressed',String(i===active)))
+}
+function setPreviewDrive(value){
+ crewPreview.drive=value
+ highlightPreview('.driveTabs',value+1)
+}
+function setPreviewDamage(level){
+ const demo=crewPreview
+ demo.level=level
+ demo.p.hp=[100,75,50,20][level]
+ demo.p.alarm=demo.p.hurt=0
+ highlightPreview('.damageTabs',level)
+ demo.canvas.setAttribute('aria-label',crew[demo.index].name+' · Casco '+demo.p.hp+' %')
+}
+function showCrew(index=hull){
+ const person=crew[index],drive=crewPreview?.drive??0,level=crewPreview?.level??0
  const tabs=(items,selected)=>items.map((name,i)=>
   '<button aria-pressed="'+(i===selected)+'">'+name+'</button>').join('')
  const html='<header><h2>Pilotos</h2><button class="closePlan">PLANOS</button></header>'+
   '<nav aria-label="Pilotos" class="crewTabs">'+tabs(pilots,index)+'</nav>'+
-  '<div class="crewSprite" role="img" aria-label="'+person.name+' · '+reactions[state]+'" style="background-position:'+index*50+'% '+state*50+'%"></div>'+
-  '<nav aria-label="Expresiones" class="stateTabs">'+tabs(reactions,state)+'</nav>'+
-  '<div class="planInfo"><h3>'+person.name+'</h3><p>'+person.role+' · '+person.ability+'</p></div>'+
-  '<footer><button class="cta" id="crewHangar">VER NAVES DE '+pilots[index].toUpperCase()+'</button></footer>'
- crewPreview={index,state}
+  '<div class="pilotName"><b>'+person.name+'</b><span>'+person.role+' · '+person.ability+'</span></div>'+
+  '<canvas width="114" height="114" class="crewSprite" role="img"></canvas>'+
+  '<nav aria-label="Movimiento" class="driveTabs">'+tabs(['Avanzar','Reposo','Retroceder'],drive+1)+'</nav>'+
+  '<div class="damageCaption">Daño del casco</div>'+
+  '<nav aria-label="Daño del casco" class="damageTabs">'+tabs(damageLabels,level)+'</nav>'+
+  '<footer class="crewActions"><button id="testAlert">Alerta</button><button id="testHit">Impacto</button>'+
+  '<button class="cta" id="crewHangar">VER NAVES</button></footer>'
  menu('plans',html,[])
  panel.style.setProperty('--tint',colors[index])
+ const canvas=panel.querySelector('.crewSprite'),c=canvas.getContext('2d')
+ c.translate(-6,-5)
+ c.imageSmoothingEnabled=false
+ const rig=createRig(),p={max:100,hp:100,alarm:0,hurt:0,shield:0}
+ crewPreview={index,drive,canvas,c,rig,p}
+ setPreviewDamage(level)
  panel.querySelector('.closePlan').onclick=closePlan
- panel.querySelectorAll('.crewTabs button').forEach((b,i)=>b.onclick=()=>showCrew(i,state))
- panel.querySelectorAll('.stateTabs button').forEach((b,i)=>b.onclick=()=>showCrew(index,i))
+ panel.querySelectorAll('.crewTabs button').forEach((b,i)=>b.onclick=()=>showCrew(i))
+ panel.querySelectorAll('.driveTabs button').forEach((b,i)=>b.onclick=()=>setPreviewDrive(i-1))
+ panel.querySelectorAll('.damageTabs button').forEach((b,i)=>b.onclick=()=>setPreviewDamage(i))
+ panel.querySelector('#testAlert').onclick=()=>{p.alarm=.75;p.hurt=0}
+ panel.querySelector('#testHit').onclick=()=>{
+  p.alarm=0;p.hurt=.65
+  strikeRig(rig,{vx:48,vy:140},p)
+ }
  panel.querySelector('#crewHangar').onclick=()=>{clearPlanLink();pilotSelect(index)}
+}
+function animateCrew(dt){
+ if(!crewPreview||!avatars.naturalWidth)return
+ const {index,drive,c,rig,p}=crewPreview
+ advanceRig(rig,rig.x,rig.y+[330,390,260][index]*drive*dt,dt)
+ p.alarm=Math.max(0,p.alarm-dt)
+ p.hurt=Math.max(0,p.hurt-dt)
+ renderPortrait(c,index,p,rig)
+ drawCockpitDamage(c,p,rig,damageTier(p.hp,p.max))
 }

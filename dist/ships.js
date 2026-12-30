@@ -175,40 +175,45 @@ function renderHangar(){
   tile.ready=drawCraft(tile.getContext('2d'),option,80,55,Math.min(134,96*art.width/art.height),0,0,0)
  }
 }
-function pilotSelect(index=hull,model=picked[index]){
+function pilotSelect(index=hull,model=picked[index],result=null){
  const person=crew[index],ink=colors[index],hp=[5,3,8][index]+Number(index===0&&ranks[index]>0)
  const badge=ranks[index]===2?perks[index]+' · Artillería inicial de nivel 2':ranks[index]?perks[index]+' · Vence al Guardián para empezar con artillería de nivel 2':'Supera el sector 2 para obtener '+perks[index].toLowerCase()+'.'
  const craft=shipCatalog[index][model]
  const line=directions[model]
  const pilotsBar=pilots.map((name,i)=>'<button aria-pressed="'+(i===index)+'">'+portrait(i)+name+'</button>').join('')
  const craftBar=shipCatalog[index].map((s,i)=>'<button aria-pressed="'+(i===model)+'"><canvas width="160" height="120" aria-hidden="true"></canvas>'+s.key+' · '+s.name+'</button>').join('')
- menu('hangar','<header><h2>Hangar</h2><small>FLOTA · 9 NAVES</small></header>'+
+ const summary=result?'<div class="debrief"><b>Nave destruida · Vuelta '+result.lap+' · Sector '+result.stage+'</b>'+
+  '<p>'+result.score+' pts · Récord '+result.best+' · '+result.kills+(result.kills===1?' baja':' bajas')+'<br>Transportes a salvo · '+result.rescued+'/3</p></div>':''
+ const progress=result&&result.unlocked.length?'Desbloqueo · '+result.unlocked.join(' y '):badge
+ const action=result?'NUEVA PARTIDA':'EQUIPAR '+craft.name.toUpperCase()
+ menu('hangar','<header><h2>Hangar</h2><small>'+(result?'FIN DE PARTIDA':'FLOTA · 9 NAVES')+'</small></header>'+
   '<nav aria-label="Pilotos" class="rosterBar">'+pilotsBar+'</nav>'+
   '<div class="flightDeck"><canvas aria-label="'+craft.name+' en vuelo" width="400" height="388"></canvas>'+
   '<article><small>'+craft.key+' · '+line.toUpperCase()+'</small><h2>'+craft.name+'</h2>'+
   '<div class="flightClass">♥ '+hp+' · '+classes[index]+'</div><p>'+craft.pattern+'</p></article></div>'+
   '<nav aria-label="Naves" class="modelBar">'+craftBar+'</nav>'+
-  '<article class="file"><b>'+person.name+' · '+person.role+'</b><p>'+person.bio+'</p>'+
-  '<div class="system"><strong>'+person.ability+'</strong> '+person.skill+'</div><div class="progress">'+badge+'</div></article>'+
-  '<footer><button class="cancel">VOLVER</button><button class="selectPilot">EQUIPAR '+craft.name.toUpperCase()+'</button></footer>',[])
+  '<article class="file">'+(summary||'<b>'+person.name+' · '+person.role+'</b><p>'+person.bio+'</p>')+
+  '<div class="system"><strong>'+person.ability+'</strong> '+person.skill+'</div><div class="progress">'+progress+'</div></article>'+
+  '<footer><button class="cancel">VOLVER</button><button class="selectPilot">'+action+'</button></footer>',[])
  panel.style.setProperty('--pilot',ink)
- berth={pilot:index,model,display:panel.querySelector('.flightDeck canvas'),tiles:panel.querySelectorAll('.modelBar canvas')}
- panel.querySelectorAll('.rosterBar button').forEach((button,i)=>button.onclick=()=>pilotSelect(i))
- panel.querySelectorAll('.modelBar button').forEach((button,i)=>button.onclick=()=>pilotSelect(index,i))
+ berth={pilot:index,model,result,display:panel.querySelector('.flightDeck canvas'),tiles:panel.querySelectorAll('.modelBar canvas')}
+ panel.querySelectorAll('.rosterBar button').forEach((button,i)=>button.onclick=()=>pilotSelect(i,picked[i],result))
+ panel.querySelectorAll('.modelBar button').forEach((button,i)=>button.onclick=()=>pilotSelect(index,i,result))
  panel.querySelector('.cancel').onclick=homeScreen
  panel.querySelector('.selectPilot').onclick=()=>{
   hull=index;picked[index]=model
   try{localStorage.novaHull=hull;localStorage.novaShips=JSON.stringify(picked)}catch{}
-  homeScreen()
+  if(result)start()
+  else homeScreen()
  }
  renderHangar()
 }
 function navigateHangar(e){
- const {pilot,model}=berth
+ const {pilot,model,result}=berth
  const step=e.code==='ArrowLeft'||e.code==='ArrowUp'?-1:1
- if(e.code==='ArrowLeft'||e.code==='ArrowRight')pilotSelect(pilot,(model+3+step)%3)
- else if(e.code==='ArrowUp'||e.code==='ArrowDown')pilotSelect((pilot+3+step)%3)
- else if(/^[1-3]$/.test(e.key))pilotSelect(Number(e.key)-1)
+ if(e.code==='ArrowLeft'||e.code==='ArrowRight')pilotSelect(pilot,(model+3+step)%3,result)
+ else if(e.code==='ArrowUp'||e.code==='ArrowDown')pilotSelect((pilot+3+step)%3,picked[(pilot+3+step)%3],result)
+ else if(/^[1-3]$/.test(e.key))pilotSelect(Number(e.key)-1,picked[Number(e.key)-1],result)
  else if(e.code==='Enter'&&e.target.tagName!=='BUTTON')panel.querySelector('.selectPilot').click()
  else return
  e.preventDefault()

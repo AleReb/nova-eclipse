@@ -18,8 +18,8 @@ function keyPose(keys,t){
  return [0,0,0]
 }
 function createRig(){
- return {x:240,y:660,vx:0,vy:0,bank:0,pitch:0,headingX:0,headingY:0,
-  age:1,hitAge:1,ix:0,iy:0,fx:0,fy:0,elapsed:0,thrust:0,surge:0,surgeRate:0,neck:0}
+ return {x:240,y:660,vx:0,vy:0,bank:0,pitch:0,headingX:0,
+  age:1,hitAge:1,ix:0,iy:0,fx:0,elapsed:0,thrust:0,load:0,surge:0,surgeRate:0,neck:0}
 }
 function strikeRig(m,source,p){
  const x=source.vx??(p.x-source.x),y=source.vy??(p.y-source.y)
@@ -33,13 +33,16 @@ function strikeRig(m,source,p){
 // Positive depth is toward the canopy camera. Forward acceleration loads
 // the seat, braking pulls the upper body forward against the harness.
 function advanceSurge(m,thrust,dt){
- const steps=Math.max(1,Math.ceil(dt*120)),step=dt/steps
- const change=(thrust-m.thrust)/steps
- for(let i=0;i<steps;i++){
-  m.thrust+=change
-  m.surgeRate+=17*change+(440*(m.thrust-m.surge)-25*m.surgeRate)*step
+ // Filter short touch deltas before driving the torso. A slower component
+ // unloads the harness gradually and supplies a small counter-motion on braking.
+ const count=Math.max(1,Math.ceil(dt*120)),step=dt/count
+ for(let i=0;i<count;i++){
+  m.thrust+=(thrust-m.thrust)*(1-Math.exp(-step/.035))
+  m.load+=(m.thrust-m.load)*(1-Math.exp(-step/.17))
+  const target=m.thrust+.48*(m.thrust-m.load)
+  m.surgeRate+=(270*(target-m.surge)-27*m.surgeRate)*step
   m.surge+=m.surgeRate*step
-  m.neck+=(m.surge-m.neck)*(1-Math.exp(-step/.037))
+  m.neck+=(m.surge-m.neck)*(1-Math.exp(-step/.051))
  }
 }
 function advanceRig(m,x,y,dt){
@@ -53,16 +56,14 @@ function advanceRig(m,x,y,dt){
  const speed=Math.hypot(m.vx,m.vy)
  const f=Math.tanh(speed/225)/Math.max(speed,1)
  const tx=m.vx*f,ty=m.vy*f
- advanceSurge(m,ty,dt)
+ advanceSurge(m,Math.tanh(m.vy/240),dt)
  // Schmitt trigger keeps intermittent touch samples from retriggering a turn.
  const sign=(n,last)=>Math.abs(n)>.52?Math.sign(n):Math.abs(n)<.18?0:last
- const hx=sign(tx,m.headingX),hy=sign(ty,m.headingY)
- if(hx!==m.headingX||hy!==m.headingY){
-  const dx=hx-m.headingX,dy=hy-m.headingY
-  const norm=Math.hypot(dx,dy)
-  const factor=norm>1.5?1:.67
-  m.fx=factor*dx/norm;m.fy=factor*dy/norm
-  m.headingX=hx;m.headingY=hy
+ const hx=sign(tx,m.headingX)
+ if(hx!==m.headingX){
+  const dx=hx-m.headingX
+  m.fx=(Math.abs(dx)>1?1:.67)*Math.sign(dx)
+  m.headingX=hx
   m.age=0
  }
  const weight=1-Math.exp(-dt/.043)
@@ -74,17 +75,17 @@ function pilotPose(m){
  const [,,late]=keyPose(brakeKeys,Math.max(0,m.age-.032))
  const breath=Math.sin(m.elapsed*2.9)
  const x=4.6*m.bank+1.75*press*m.fx+4.4*impact*m.ix
- const y=3.1*m.pitch+1.8*press*m.fy+3.8*impact*m.iy
+ const y=3.8*impact*m.iy
  const strike=Math.hypot(m.ix,m.iy)
  const lean=Math.max(-1.22,Math.min(1.22,m.surge))
  const headLean=Math.max(-1.24,Math.min(1.24,m.neck))
- const lift=3.45*trail*(.8*m.fy+.82*Math.abs(m.fx))+3.6*after*strike
+ const lift=3.45*trail*(.82*Math.abs(m.fx))-.105*m.surgeRate+3.6*after*strike
  const sway=2.9*trail*m.fx+2.6*after*m.ix
  const tilt=.069*m.bank+.03*twist*m.fx+.06*roll*m.ix
  return {
   x,y,tilt,breath,lean,headLean,
-  yaw:.093*m.bank+.023*press*m.fx, nod:.074*m.pitch+.06*impact*m.iy,
-  headX:-1.25*late*m.fx-1.6*impact*m.ix,headY:-late*m.fy-1.7*impact*m.iy,
+  yaw:.093*m.bank+.023*press*m.fx, nod:.085*(lean-headLean)+.06*impact*m.iy,
+  headX:-1.25*late*m.fx-1.6*impact*m.ix,headY:1.6*headLean-1.7*impact*m.iy,
   left:lift+1.4*twist*m.fx+.65*breath,right:lift-1.4*twist*m.fx+.65*breath,
   sway
  }
@@ -113,9 +114,10 @@ function buildMesh(pilot){
   const sternum=dome(0,68,42,48)
   const depth=13*jaw+7*sternum+13*(l+r)+3*shoulders
   // A pivot at the lap belt keeps the lower suit and seat stationary.
-  const reach=1-smooth(32,117,y)
+  const spine=Math.min(52,Math.max(0,106-y))
+  const neck=Math.min(23,Math.max(0,54-y))
   const restraint=smooth(0,19,y)*(1-smooth(89,124,y))*(1-smooth(width-2,width+26,Math.abs(x)))
-  nodes.push({restraint,x,y,head,l,r,falloff,depth,sternum,reach})
+  nodes.push({restraint,x,y,head,l,r,falloff,depth,sternum,spine,neck})
  }
  return nodes
 }
@@ -124,7 +126,10 @@ function projectMesh(nodes,p,coords){
  const cb=Math.cos(p.yaw),sb=Math.sin(p.yaw)
  const cc=Math.cos(p.nod),sc=Math.sin(p.nod)
  // Spread depth motion across the shoulder seams on combined turns and hits.
- const blend=Math.min(1,Math.abs(p.lean)*1.5)
+ const blend=Math.min(1,Math.max(Math.abs(p.lean),Math.abs(p.headLean))*1.3)
+ const backAngle=.222*p.lean,neckAngle=.18*p.headLean
+ const sinBack=Math.sin(backAngle),sinNeck=Math.sin(neckAngle)
+ const backRise=1-Math.cos(backAngle),neckRise=1-Math.cos(neckAngle)
  for(let i=0;i<nodes.length;i++){
   const n=nodes[i],x=n.x,y=n.y-62
   const w=n.falloff+(n.restraint-n.falloff)*blend
@@ -139,10 +144,11 @@ function projectMesh(nodes,p,coords){
   const vy=v*cc-uz*sc,vz=uz*cc+v*sc
   // Project the harness, shoulders and head at separate depths. Keep
   // the apparent center near the collar instead of scaling the full tile.
-  const travel=p.lean*24*n.reach+7*p.headLean*n.head
+  const travel=n.spine*sinBack+n.neck*sinNeck
+  const bend=n.spine*backRise+n.neck*neckRise
   const zoom=225/(225-vz-travel)
   const px=(ux*ca-vy*sa+p.x+n.head*p.headX)*zoom
-  const pitchOffset=travel*29/225+n.head*(p.headLean-p.lean)*2
+  const pitchOffset=bend+travel*.235
   const py=(ux*sa+vy*ca+p.y+pitchOffset+n.head*p.headY-p.breath*(.5+n.sternum*.55))*zoom
   coords[2*i]=(x+64+w*(px-x))*meshScale
   coords[2*i+1]=(y+62+w*(py-y))*meshScale
@@ -182,8 +188,18 @@ function paintMesh(src,out,xy){
   triangle(q+2,q,k+2,(i+1)*step,(j+1)*step,-step)
  }
 }
-function renderPortrait(ctx,image,column,row,m,time){
- const key=3*row+column
+const stressFaces=new Image()
+stressFaces.src='pixels/stress.png'
+function expressionRow(p){
+ if(p.hurt>0)return 2
+ if(p.alarm>0)return 1
+ const level=damageTier(p.hp,p.max)
+ return level?level+2:0
+}
+function renderPortrait(ctx,column,p,m){
+ const row=expressionRow(p)
+ const damageFace=row>=3&&stressFaces.naturalWidth>0
+ const key=3*(damageFace?row:row%3)+column
  if(!cockpitSurface){
   const small=document.createElement('canvas')
   small.width=small.height=portraitSize
@@ -195,13 +211,20 @@ function renderPortrait(ctx,image,column,row,m,time){
   const tile=document.createElement('canvas')
   tile.width=tile.height=portraitSize
   const brush=tile.getContext('2d',{willReadFrequently:true})
-  const w=image.naturalWidth/3,h=image.naturalHeight/3
+  const w=avatars.naturalWidth/3,h=avatars.naturalHeight/3
   brush.imageSmoothingEnabled=false
-  brush.drawImage(image,w*column,h*row,w,h,0,0,portraitSize,portraitSize)
+  // Keep the cockpit and uniform registered when the face changes.
+  const base=damageFace?(row===5?2:0):row%3
+  brush.drawImage(avatars,w*column,h*base,w,h,0,0,portraitSize,portraitSize)
+  if(damageFace){
+   const tx=column*portraitSize+40,ty=(row-3)*portraitSize+19
+   brush.drawImage(stressFaces,tx,ty,38,35,40,19,38,35)
+  }
   pilotTextures.set(key,new Uint32Array(brush.getImageData(0,0,portraitSize,portraitSize).data.buffer))
  }
- const action=Math.abs(m.surgeRate)>.25||m.hitAge<.46||m.age<.48||Math.abs(m.bank)+Math.abs(m.pitch)>.1
- const sample=Math.floor(m.elapsed*(action?30:15))
+ const depthMotion=Math.abs(m.surgeRate)>.055||Math.abs(m.neck-m.surge)>.005
+ const action=m.hitAge<.46||m.age<.48||Math.abs(m.bank)+Math.abs(m.pitch)>.1
+ const sample=Math.floor(m.elapsed*(depthMotion?60:action?30:15))
  if(lastRig!==m||key!==lastCell||sample!==lastSample){
   if(!cockpitMeshes[column])cockpitMeshes[column]=buildMesh(column)
   projectMesh(cockpitMeshes[column],pilotPose(m),vertices)

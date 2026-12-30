@@ -54,8 +54,15 @@ section.plans{
 
 .plans #openCrew{margin-left:auto;width:24%;color:var(--tint)}
 .plans .crewSprite{
- width:72cqw;height:72cqw;background:url(pixels/crew.png) 0 0/300% 300% no-repeat;
- outline:1px solid var(--tint);margin:1.5cqw 0;
+ width:64cqw;height:64cqw;outline:1px solid var(--tint);margin:.6cqw 0;background:#0c1227
 }
-.plans .crewTabs button,.plans .stateTabs button{font-size:3.65cqw}
-.plans #crewHangar{width:100%;font-size:3.55cqw}
+.plans .pilotName,.plans .damageCaption{width:91%;color:#cbd8fa}
+.plans .pilotName{display:flex;justify-content:space-between;align-items:baseline;font:500 3.1cqw Arial}
+.plans .pilotName b{font:italic 900 4.8cqw Arial;color:#fff1da}
+.plans .damageCaption{letter-spacing:.2cqw;text-transform:uppercase;font-size:3cqw}
+.plans .crewTabs button,.plans .driveTabs button,.plans .crewActions button{font-size:3.55cqw}
+.plans .damageTabs button:nth-child(2){--tint:#ffe28b}
+.plans .damageTabs button:nth-child(3){--tint:#ffa362}
+.plans .damageTabs button:nth-child(4){--tint:#ff8496}
+.plans .crewActions{margin-top:1cqw}
+.plans #crewHangar{font-size:3.4cqw}

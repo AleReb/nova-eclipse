@@ -48,3 +48,4 @@ section.hangar{
 }
 .hangar footer button.cancel{flex:.46;background:#151e38;border:1px solid var(--rail);color:#f4eed9}
 .hangar button:focus-visible{outline:2px solid white;outline-offset:2px}
+.hangar .file .debrief b{padding:0;color:#ffac8d}
