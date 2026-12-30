@@ -11,8 +11,84 @@ function smooth(lo,hi,x){
  const t=Math.max(0,Math.min(1,(x-lo)/(hi-lo)))
  return t*t*(3-2*t)
 }
-function createRig(){
- return {x:240,y:660,vx:0,vy:0,bank:0,pitch:0,elapsed:0,hitAge:1,
+// A coupled pair of damped supports drives discrete, opaque pixel-art cels.
+// Only the acceleration and pose transitions feed the springs. Holding a
+// direction does not accumulate energy, and the ship never reads this state.
+const suitSheets=['mika','vera','nyx'].map(name=>{
+ const art=new Image()
+ art.src='pixels/'+name+'-motion.webp'
+ return art
+})
+const rollPositions=[-1,-.42,0,.42,1,0,0,0,0]
+const seatPositions=[0,0,0,0,0,-.45,-1,.42,1]
+const suitResponse=[
+ {frequency:24,drag:14,travel:.94},
+ {frequency:26,drag:14,travel:1},
+ {frequency:22,drag:13,travel:.91}
+]
+function createSupport(){
+ return {x:0,y:0,vx:0,vy:0,frameX:0,frameY:0}
+}
+function suitImpulse(m,x,y){
+ const length=Math.hypot(x,y)||1
+ const sideForce=x/length,vertical=y/length
+ const scale=m.shielded ? .31 : 1
+ for(const [i,s] of m.supports.entries()){
+  const side=i*2-1
+  s.vx-=scale*(84*sideForce+side*15)
+  s.vy-=scale*(155*vertical+76*Math.abs(sideForce)+42*side*sideForce)
+ }
+}
+function advanceSupports(m,previous,dt){
+ const {frequency,drag,travel}=suitResponse[m.pilot]
+ const loadX=Math.tanh(m.vx/245),loadY=Math.tanh(m.vy/245)
+ const dx=loadX-m.loadX,dy=loadY-m.loadY
+ m.loadX=loadX;m.loadY=loadY
+ const turn=rollPositions[m.cell]-rollPositions[previous]
+ const pitch=seatPositions[m.cell]-seatPositions[previous]
+ // Spread the flight impulse over a frame. Small fixed-size substeps retain
+ // the same rebound on a 30 Hz phone and a high-refresh desktop display.
+ const steps=Math.ceil(dt*240),h=dt/steps
+ for(let k=0;k<steps;k++){
+  const [left,right]=m.supports
+  const linkX=64*(right.x-left.x),linkY=42*(right.y-left.y)
+  for(let i=0;i<2;i++){
+   const s=m.supports[i],side=2*i-1
+   const rate=frequency*(1+side*.048)
+   const outer=-side*(dx+.4*turn)
+   const pushX=-66*dx-23*turn+side*(14*dy+6*pitch)
+   const pushY=-106*dy-38*pitch+47*Math.abs(dx)+38*outer+14*Math.abs(turn)
+   s.vx+=travel*pushX/steps-h*(rate*rate*s.x+1.15*drag*s.vx+side*linkX)
+   s.vy+=travel*pushY/steps-h*(rate*rate*s.y+drag*s.vy+side*linkY)
+   s.x+=s.vx*h;s.y+=s.vy*h
+   if(Math.abs(s.x)>2.5){s.x=Math.sign(s.x)*2.5;s.vx*=-.16}
+   if(Math.abs(s.y)>4.5){s.y=Math.sign(s.y)*4.5;s.vy*=-.16}
+  }
+ }
+ // A slight dead band avoids flickering across pixel boundaries.
+ const snap=(last,n,max)=>Math.abs(last-n)<.58?last:Math.max(-max,Math.min(max,Math.round(n)))
+ for(const s of m.supports){
+  s.frameX=snap(s.frameX,s.x,2)
+  s.frameY=snap(s.frameY,s.y,4)
+ }
+}
+function drawSuitMotion(ctx,index,cell,step,m){
+ const sheet=suitSheets[index]
+ if(!sheet.complete||!sheet.naturalWidth)return
+ // As the shoulders rise the supported material lags, then catches up
+ // before the collar drops. Offsets are relative to the current breath cel.
+ const breath=[0,1,1,0,-1,-1,0,0][step]
+ for(let side=0;side<2;side++){
+  const {frameX,frameY}=m.supports[side]
+  const y=Math.min(4,Math.max(-4,frameY+breath))
+  if(y===0&&frameX===0)continue
+  const row=(y+4)*5+frameX+2
+  ctx.drawImage(sheet,36*(cell*2+side),44*row,36,44,side?48:33,54-breathCels[step][0],36,44)
+ }
+}
+function createRig(pilot=0){
+ return {pilot,loadX:0,loadY:0,supports:[createSupport(),createSupport()],
+  x:240,y:660,vx:0,vy:0,bank:0,pitch:0,elapsed:0,hitAge:1,
   direction:'',desired:'',cell:restCell,timer:0,still:0,held:0,impact:'',shielded:false}
 }
 function strikeRig(m,source,p){
@@ -20,6 +96,7 @@ function strikeRig(m,source,p){
  m.impact=Math.abs(x)>Math.abs(y)?(x<0?'left':'right'):(y<0?'up':'down')
  m.shielded=Boolean(p.shield)
  m.hitAge=0
+ suitImpulse(m,x,y)
 }
 // Change drawings at the shoulder, then follow through with the head and hair.
 // Reversals always pass through the matching intermediate and center drawings.
@@ -71,7 +148,9 @@ function advanceRig(m,x,y,dt){
    (m.vx<0?'left':'right'):(m.vy<0?'up':'down')
   m.still=0
  }else if((m.still+=dt)>.042)m.desired=''
+ const previous=m.cell
  advanceCels(m,dt)
+ advanceSupports(m,previous,dt)
 }
 function expressionRow(p){
  if(p.hurt>0)return 2
@@ -199,9 +278,9 @@ function uniformFrame(index,cell,step){
  function layer(first,end,lift){
   g.drawImage(art,x,y+first,poseSize,end-first,3,6+first-lift,poseSize,end-first)
  }
- layer(93,108,0)
- layer(84,93+waist,waist)
- layer(neck,84+shoulder-waist,shoulder)
+ layer(95,108,0)
+ layer(91,95+waist,waist)
+ layer(neck,91+shoulder-waist,shoulder)
  layer(0,neck+Math.max(0,head-shoulder),head)
  breathingFrames.set(id,g.canvas)
  return g.canvas
@@ -270,6 +349,7 @@ function renderPortrait(ctx,index,p,m,cell=shownCell(m)){
  ctx.imageSmoothingEnabled=false
  ctx.drawImage(backrest(index,row===2||damageTier(p.hp,p.max)===3),0,0)
  ctx.drawImage(uniformFrame(index,cell,step),0,0)
+ drawSuitMotion(ctx,index,cell,step,m)
  drawFace(ctx,index,cell,step,row,blink)
  ctx.restore()
 }

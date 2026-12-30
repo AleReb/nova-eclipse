@@ -124,7 +124,7 @@ function setPreviewDrive(value){
  // Repeating a direction replays its initial impulse from the center.
  if(value===crewPreview.drive&&value<5){
   const previous=crewPreview.rig
-  crewPreview.rig=createRig()
+  crewPreview.rig=createRig(crewPreview.index)
   if(value!==3)crewPreview.rig.elapsed=previous.elapsed
  }
  crewPreview.drive=value
@@ -141,10 +141,11 @@ function setPreviewDamage(level){
 }
 function showCrew(index=hull){
  const person=crew[index],drive=crewPreview?.drive??5,level=crewPreview?.level??0
- const sheet=crewPreview?.sheet??false
+ const sheet=crewPreview?.sheet??false,speed=crewPreview?.speed??1
  const tabs=(items,selected)=>items.map((name,i)=>
   '<button aria-pressed="'+(i===selected)+'">'+name+'</button>').join('')
- const html='<header><h2>Pilotos</h2><button id="toggleSheet" aria-pressed="false">Ver poses</button><button class="closePlan">PLANOS</button></header>'+
+ const speedLabel=n=>String(n).replace('.',',')+'×'
+ const html='<header><h2>Pilotos</h2><button id="demoSpeed" aria-label="Velocidad de animación" title="Velocidad de animación">'+speedLabel(speed)+'</button><button id="toggleSheet" aria-pressed="false">Ver poses</button><button class="closePlan">PLANOS</button></header>'+
   '<nav aria-label="Pilotos" class="crewTabs">'+tabs(pilots,index)+'</nav>'+
   '<div class="pilotName"><b>'+person.name+'</b><span>'+person.role+' · '+person.ability+'</span></div>'+
   '<canvas width="114" height="114" class="crewSprite" role="img"></canvas>'+
@@ -158,8 +159,14 @@ function showCrew(index=hull){
  const canvas=panel.querySelector('.crewSprite'),c=canvas.getContext('2d')
  c.translate(-6,-5)
  c.imageSmoothingEnabled=false
- const rig=createRig(),p={max:100,hp:100,alarm:0,hurt:0,shield:0}
- crewPreview={index,drive,canvas,c,rig,p,timer:0,sheet:false}
+ const rig=createRig(index),p={max:100,hp:100,alarm:0,hurt:0,shield:0}
+ crewPreview={index,drive,canvas,c,rig,p,timer:0,sheet:false,speed}
+ const rate=panel.querySelector('#demoSpeed')
+ rate.onclick=()=>{
+  crewPreview.speed=crewPreview.speed===.25?1:crewPreview.speed/2
+  rate.textContent=speedLabel(crewPreview.speed)
+  rate.setAttribute('aria-label','Velocidad de animación '+rate.textContent)
+ }
  panel.querySelector('#toggleSheet').onclick=togglePoseSheet
  if(sheet)togglePoseSheet()
  setPreviewDamage(level)
@@ -176,6 +183,7 @@ function showCrew(index=hull){
 }
 function animateCrew(dt){
  if(!crewPreview||!avatars.naturalWidth)return
+ dt*=crewPreview.speed
  const {index,drive,c,rig,p,sheet}=crewPreview
  crewPreview.timer=(crewPreview.timer+dt)%demoFlight[demoFlight.length-1][0]
  const move=drive===5?demoFlight.find(([end])=>crewPreview.timer<end)[1]:drive

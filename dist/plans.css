@@ -66,7 +66,8 @@ section.plans{
 .plans .damageTabs button:nth-child(4){--tint:#ff8496}
 .plans .crewActions{margin-top:1cqw}
 .plans #crewHangar{font-size:3.4cqw}
-.plans #toggleSheet{width:28%;margin-left:auto}
+.plans #demoSpeed{width:14%;margin-left:auto;font-size:3.2cqw;color:var(--tint)}
+.plans #toggleSheet{width:25%}
 .plans .driveTabs{display:grid;grid-template-columns:repeat(3,1fr);gap:1.5cqw 2cqw}
 .plans .driveTabs button{width:100%;padding:2.5cqw 0}
 .plans:has(.crewSprite){gap:2cqw}
