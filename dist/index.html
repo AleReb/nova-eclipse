@@ -32,7 +32,7 @@ function menu(state,html,buttons){
  for(let [label,action] of buttons){let b=document.createElement('button');b.innerHTML=label;b.onclick=action;panel.append(b)}
 }
 function play(){mode='play';panel.hidden=true;pauseButton.hidden=false}
-function sector(){time=spawn=fire=0;enemies=[];shots=[];threats=[];player.x=240;player.y=660;player.safe=1;play()}
+function sector(){time=spawn=fire=0;enemies=[];shots=[];threats=[];player.x=240;player.y=660;player.safe=1;deployEscorts();play()}
 let hull=0,risk=false,unlocked=[]
 
 const fleet=['Vector','Aguja','Bastión']
@@ -55,7 +55,7 @@ function hangar(){
 function start(){
  stage=1;score=0;risk=false;unlocked=[];particles=[]
  let trained=ranks[hull]>0,hp=[trained?6:5,3,8][hull]
- player={hp,max:hp,wings:0,power:hull===2?(trained?4:3):1,rate:[1,trained?1.95:1.7,.67][hull],slow:1,level:ranks[hull]===2?2:1}
+ player={escortLevel:1,hp,max:hp,wings:0,power:hull===2?(trained?4:3):1,rate:[1,trained?1.95:1.7,.67][hull],slow:1,level:ranks[hull]===2?2:1}
  sector()
 }
 function route(){
@@ -75,6 +75,9 @@ function choose(bonus=false){
  let pool=upgrades.filter((_,i)=>i!==4||player.hp<player.max)
  let options=Array.from({length:3},()=>pool.splice(Math.floor(random()*pool.length),1)[0])
  if(player.level<3)options[0]=[player.level===1?'Evolución II · Gemelos':'Evolución III · Prisma',player.level===1?'Dos cañones paralelos':'Tres cañones y proyectiles perforantes',()=>player.level++]
+ if(player.escortLevel<3&&!bonus)options[2]=player.escortLevel===1?
+ ['Escuadrón II','Los dos minidrones disparan el doble de rápido',()=>player.escortLevel++]:
+ ['Escuadrón III','Dos minidrones adicionales en formación',()=>player.escortLevel++]
  menu('choice','<small>'+(bonus?'BONIFICACIÓN • BRECHA':'SECTOR 0'+stage+' COMPLETADO')+'</small>'+(stage===2&&unlocked.length?'<p>Próxima partida · '+perks[hull]+'</p>':'')+'<h2>Elige una mejora</h2><p>Arma NV '+player.level+' · Vida '+player.hp+'/'+player.max+'<br>'+(player.wings&&player.power>1?'Sinergia activa · alas guiadas':'Combina Doble ala y Plasma para guiar las alas')+'</p>',options.map(([name,description,apply],i)=>
  [(i+1)+' · '+name+'<br><span>'+description+'</span>',()=>{apply();if(risk&&!bonus)choose(true);else route()}]))
 }
@@ -92,10 +95,41 @@ canvas.onpointerup=canvas.onpointercancel=()=>drag=null
 function burst(o,color){for(let i=0;i<18;i++)particles.push({x:o.x,y:o.y,vx:random()*230-115,vy:random()*230-115,life:random()*.5,color})}
 function hit(o){if(player.safe<=0){player.safe=1.45;player.hp--;burst(player,'#74fff4')}}
 function distance(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+let escorts=[]
+function deployEscorts(){
+ escorts=[-1,1,-2,2].slice(0,player.escortLevel===3?4:2).map((slot,i)=>({
+ slot,x:player.x+slot*35,y:player.y+12*Math.abs(slot),cool:i*.09
+ }))
+}
+function updateEscorts(dt){
+ for(let d of escorts){
+ let n=Math.abs(d.slot)
+ let offset=Math.sign(d.slot)*(n*33+4*Math.sin(clock*3))
+ let x=player.x+offset
+ let folded=x<11||x>469
+ if(folded)x=player.x+Math.sign(offset)*6
+ let y=player.y+(player.y>720?-1:1)*(folded?30*n:12*n)+3*Math.cos(clock*4+n)
+ d.x+=(x-d.x)*(1-Math.exp(-dt*15))
+ d.y+=(y-d.y)*(1-Math.exp(-dt*15))
+ d.cool-=dt
+ if(d.cool>0)continue
+ let target=null,range=550
+ for(let e of enemies){
+ let r=distance(e,d)
+ if(e.y>0&&e.y<d.y-12&&r<range){range=r;target=e}
+ }
+ if(target){
+ let angle=Math.atan2(target.y-d.y,target.x-d.x)
+ shots.push({x:d.x,y:d.y-6,vx:Math.cos(angle)*570,vy:Math.sin(angle)*570,escort:true,hit:new Set()})
+ d.cool=player.escortLevel===1?.78:.39
+ }
+ }
+}
 function update(dt){
  let p=player;time+=dt;spawn-=dt;fire-=dt;p.safe-=dt
  for(let [axis,a,b,c,d,min,max] of [['x','ArrowLeft','KeyA','ArrowRight','KeyD',17,463],['y','ArrowUp','KeyW','ArrowDown','KeyS',80,770]])
  p[axis]=Math.min(max,Math.max(min,p[axis]+dt*[330,390,260][hull]*(!!(keys[c]||keys[d])-!!(keys[a]||keys[b]))))
+ updateEscorts(dt)
  if(fire<=0){
  fire=.155/p.rate
  function shoot(offset,vx){shots.push({x:p.x+offset,y:p.y-15,vx,guided:vx!==0&&p.power>1,hit:new Set()})}
@@ -104,7 +138,7 @@ function update(dt){
  }
  if(spawn<=0&&(stage===5||time<17)){
  let boss=stage===5,type=boss?3:Math.floor(random()*Math.min(3,stage+1)),base=boss?240:65+random()*350
- enemies.push({type,x:base,base,y:-35,age:0,hp:[2,3,6,155][type],cool:1+random(),r:boss?51:17})
+ enemies.push({variant:Math.floor(random()*(type===2?2:3)),type,x:base,base,y:-35,age:0,hp:[2,3,6,155][type],cool:1+random(),r:boss?51:type===2?25:17})
  spawn=boss?Infinity:(risk?.72:1)*(1.04-stage*.13)*(.7+random()*.6)
  }
  for(let s of shots){
@@ -112,7 +146,7 @@ function update(dt){
  let target=enemies.find(e=>e.y<s.y&&!s.hit.has(e))
  if(target)s.vx=Math.max(-360,Math.min(360,(target.x-s.x)*9))
  }
- s.y-=600*dt;s.x+=s.vx*dt}
+ s.y+=(s.vy??-600)*dt;s.x+=s.vx*dt}
  for(let e of enemies){
  let boss=e.type===3;e.age+=dt;e.cool-=dt;e.x=e.base+Math.sin(e.age*(boss?1:2))*(boss?155:49)
  e.y=boss?Math.min(145,e.y+110*dt):e.y+dt*[154,99,75][e.type]
@@ -123,12 +157,12 @@ function update(dt){
  threats.push({x:e.x,y:e.y,vx:Math.cos(a)*175,vy:Math.sin(a)*175})}
  if(boss)threats.push({x:e.x,y:e.y,vx:245*Math.cos(angle),vy:245*Math.sin(angle)})
  e.cool=boss?(e.hp<75?.49:.78):2.2}
- for(let s of shots)if(s.y>0&&!s.hit.has(e)&&distance(e,s)<e.r+4){s.hit.add(e);if(p.level<3)s.y=-100;e.hp-=p.power;if(e.hp<=0){score+=boss?3000:(risk?200:100)*(1+e.type);burst(e,'#ff906e');break}}
+ for(let s of shots)if(s.y>0&&!s.hit.has(e)&&distance(e,s)<e.r+4){s.hit.add(e);if(s.escort||p.level<3)s.y=-100;e.hp-=s.escort?1:p.power;if(e.hp<=0){score+=boss?3000:(risk?200:100)*(1+e.type);burst(e,'#ff906e');break}}
  if(e.hp>0&&distance(e,p)<e.r+6)hit(e)
  }
  for(let b of threats){b.x+=b.vx*dt*p.slow;b.y+=b.vy*dt*p.slow;if(distance(b,p)<11){hit(b);b.y=900}}
  threats=threats.filter(b=>b.y<810&&b.y>-10&&b.x>-10&&b.x<490)
- shots=shots.filter(s=>s.y>0);enemies=enemies.filter(e=>e.hp>0&&e.y<840)
+ shots=shots.filter(s=>s.y>0&&s.x>-10&&s.x<490);enemies=enemies.filter(e=>e.hp>0&&e.y<840)
  if(p.hp<=0)finish(false)
  else if(!enemies.length){if(stage===5)finish(true);else if(time>=17)choose()}
 }
@@ -141,7 +175,45 @@ const sprites=[
  ['..111..','1212121','2133312','1212121','1..2..1'],
  ['..121..','.21212.','1123211','2311132','1123211','.21212.','..121..'],
  ['1.....1.....1','21..11211..12','1211222221121','2122133312212','1213132313121','2122133312212','12.1222221.21','1..21.3.12..1','...1.....1...']]
-function ship(x,y,scale,enemy=-1){
+const atlas=new Image(),textures=[]
+const bounds=[[305,90,205,168],[1210,263,136,165],[259,435,300,165],
+ [342,616,133,116],[737,616,202,116],[1187,608,176,126],
+ [228,747,361,245],[650,747,375,245],[1080,747,396,245]]
+atlas.onload=()=>{
+ for(let [x,y,w,h] of bounds){
+ const tile=document.createElement('canvas')
+ tile.width=w;tile.height=h
+ const brush=tile.getContext('2d')
+ brush.drawImage(atlas,x,y,w,h,0,0,w,h)
+ const pixels=brush.getImageData(0,0,w,h),data=pixels.data
+ for(let k=0;k<data.length;k+=4){
+ if(data[k]<32&&data[k+1]<50&&data[k+2]<88&&data[k+2]>data[k]+9)data[k+3]=0
+ }
+ brush.putImageData(pixels,0,0)
+ textures.push(tile)
+ }
+}
+atlas.src='fleet.png'
+function companion(x,y,size,slot){
+ ctx.save();ctx.translate(Math.round(x),Math.round(y));ctx.scale(size,size)
+ rect(-2,4,4,4+Math.sin(clock*30+slot)*2,'#49efff')
+ rect(-5,-5,10,11,'#243551');rect(-3,-8,6,11,'#edf4fe')
+ for(let side of [-1,1]){
+ rect(side*6-2,-2,4,8,'#8999b0');rect(side*6-2,-3,4,5,colors[hull])
+ }
+ rect(-2,-4,4,5,'#104272');rect(-1,-3,2,3,'#75fff7')
+ ctx.restore()
+}
+function ship(x,y,scale,enemy=-1,variant=0){
+ let index=enemy<0?hull:enemy===3?8:enemy===2?6+variant:3+variant
+ let tile=textures[index]
+ if(tile){
+ let width=enemy<0?[61,39,76][hull]*scale:[37,45,69,157][enemy]*scale/(enemy===3?51/26:enemy===2?25/26:17/26)
+ let height=width*tile.height/tile.width
+ ctx.drawImage(tile,Math.round(x-width/2),Math.round(y-height/2),Math.round(width),Math.round(height))
+ return
+ }
+
  const rows=sprites[enemy+1],size=scale*54/rows[0].length
  const accent=enemy<0?['#56fff0','#ffc362','#ff82dd'][hull]:['#ff586f','#ffa13a','#e365ff','#ff3866'][enemy]
  ctx.save();ctx.translate(Math.round(x),Math.round(y));ctx.scale(size,size)
@@ -175,17 +247,20 @@ function frame(now){
  ctx.shadowColor='#ff614f';ctx.shadowBlur=40;disk(240,363,123,'#ffac61');ctx.shadowBlur=0;disk(240,358,121,'#180f32')
  for(let i=0;i<12;i++)rect(105,386+i*10,270,i*.65,'#23143e')
  skyline()
- for(let i of [-1,1])for(let j=0;j<3;j++)ship(240+i*(132+j*40),312+j*58+Math.sin(clock+j)*6,.52,j)
+ for(let i of [-1,1])for(let j=0;j<3;j++)ship(240+i*(132+j*40),312+j*58+Math.sin(clock+j)*6,.52,j,j%2)
+ for(let side of [-1,1])companion(240+side*101,458+Math.sin(clock*3)*6,2.6,side)
  ship(240,384+Math.sin(clock*2)*7,3.6)
  }else{
  for(let side of [0,1])for(let i=0;i<17;i++){
  let y=(i*54+clock*90)%918-60,x=side?462:0
  rect(x,y,18,50,'#181637');rect(x+5,y,8,13,risk?'#d94861':'#33619c')
  }
- for(let s of shots)rect(s.x-2,s.y,4,18,s.guided?'#ffd373':player.level===3?'#ff89ff':'#78fff3')
+ for(let d of escorts)companion(d.x,d.y,1,d.slot)
+ for(let s of shots)if(s.escort)disk(s.x,s.y,3,"#87ffad");else rect(s.x-2,s.y,4,18,s.guided?'#ffd373':player.level===3?'#ff89ff':'#78fff3')
  if(time<1.6)label(stage===5?'GUARDIÁN':risk?'BRECHA ROJA':'ÓRBITA AZUL',155,340,24)
+ label('DRONES '+escorts.length+' / NV '+player.escortLevel,310,785,14,'#87ffad')
  label(pilots[hull]+' / NV '+player.level,26,785,14,'#72ffe1')
- for(let e of enemies){ship(e.x,e.y,e.r/26,e.type);if(e.type===3)rect(40,65,400*e.hp/155,5,'#ff567a')}
+ for(let e of enemies){ship(e.x,e.y,e.r/26,e.type,e.variant);if(e.type===3)rect(40,65,400*e.hp/155,5,'#ff567a')}
  if(player.safe<=0||Math.floor(clock*12)%2)ship(player.x,player.y,.85)
  for(let b of threats){disk(b.x,b.y,6,'#ff365f');disk(b.x,b.y,3,'#ffefaa')}
  for(let a of particles){a.life-=dt;a.x+=a.vx*dt;a.y+=a.vy*dt;rect(a.x,a.y,4,4,a.color)}
