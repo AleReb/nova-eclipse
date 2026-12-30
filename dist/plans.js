@@ -113,20 +113,18 @@ const demoFlight=[
 function togglePoseSheet(){
  const demo=crewPreview
  demo.sheet=!demo.sheet
- demo.canvas.width=demo.canvas.height=demo.sheet?342:114
+ demo.canvas.width=demo.canvas.height=342
  demo.c.imageSmoothingEnabled=false
+ if(!demo.sheet)demo.c.scale(3,3)
  demo.c.translate(-6,-5)
  const button=panel.querySelector('#toggleSheet')
  button.textContent=demo.sheet?'Animación':'Ver poses'
  button.setAttribute('aria-pressed',String(demo.sheet))
 }
 function setPreviewDrive(value){
- // Repeating a direction replays its initial impulse from the center.
- if(value===crewPreview.drive&&value<5){
-  const previous=crewPreview.rig
-  crewPreview.rig=createRig(crewPreview.index)
-  if(value!==3)crewPreview.rig.elapsed=previous.elapsed
- }
+ // Replaying a maneuver first releases the stick. Keep the breathing,
+ // spring and hit clocks running as the pilot returns to the seat.
+ crewPreview.release=value===crewPreview.drive&&value<5&&value!==3 ? .36 : 0
  crewPreview.drive=value
  crewPreview.timer=0
  highlightPreview('.driveTabs',value)
@@ -148,7 +146,7 @@ function showCrew(index=hull){
  const html='<header><h2>Pilotos</h2><button id="demoSpeed" aria-label="Velocidad de animación" title="Velocidad de animación">'+speedLabel(speed)+'</button><button id="toggleSheet" aria-pressed="false">Ver poses</button><button class="closePlan">PLANOS</button></header>'+
   '<nav aria-label="Pilotos" class="crewTabs">'+tabs(pilots,index)+'</nav>'+
   '<div class="pilotName"><b>'+person.name+'</b><span>'+person.role+' · '+person.ability+'</span></div>'+
-  '<canvas width="114" height="114" class="crewSprite" role="img"></canvas>'+
+  '<canvas width="342" height="342" class="crewSprite" role="img"></canvas>'+
   '<nav aria-label="Movimiento" class="driveTabs">'+tabs(previewLabels,drive)+'</nav>'+
   '<div class="damageCaption">Daño del casco</div>'+
   '<nav aria-label="Daño del casco" class="damageTabs">'+tabs(damageLabels,level)+'</nav>'+
@@ -157,10 +155,11 @@ function showCrew(index=hull){
  menu('plans',html,[])
  panel.style.setProperty('--tint',colors[index])
  const canvas=panel.querySelector('.crewSprite'),c=canvas.getContext('2d')
+ c.scale(3,3)
  c.translate(-6,-5)
  c.imageSmoothingEnabled=false
  const rig=createRig(index),p={max:100,hp:100,alarm:0,hurt:0,shield:0}
- crewPreview={index,drive,canvas,c,rig,p,timer:0,sheet:false,speed}
+ crewPreview={index,drive,canvas,c,rig,p,timer:0,release:0,sheet:false,speed}
  const rate=panel.querySelector('#demoSpeed')
  rate.onclick=()=>{
   crewPreview.speed=crewPreview.speed===.25?1:crewPreview.speed/2
@@ -186,7 +185,8 @@ function animateCrew(dt){
  dt*=crewPreview.speed
  const {index,drive,c,rig,p,sheet}=crewPreview
  crewPreview.timer=(crewPreview.timer+dt)%demoFlight[demoFlight.length-1][0]
- const move=drive===5?demoFlight.find(([end])=>crewPreview.timer<end)[1]:drive
+ crewPreview.release=Math.max(0,crewPreview.release-dt)
+ const move=crewPreview.release>0?3:drive===5?demoFlight.find(([end])=>crewPreview.timer<end)[1]:drive
  const [dx,dy]=driveVectors[move],distance=[330,390,260][index]*dt
  advanceRig(rig,rig.x+dx*distance,rig.y+dy*distance,dt)
  p.alarm=Math.max(0,p.alarm-dt)

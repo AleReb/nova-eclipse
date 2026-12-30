@@ -11,20 +11,17 @@ function smooth(lo,hi,x){
  const t=Math.max(0,Math.min(1,(x-lo)/(hi-lo)))
  return t*t*(3-2*t)
 }
-// A coupled pair of damped supports drives discrete, opaque pixel-art cels.
-// Only the acceleration and pose transitions feed the springs. Holding a
-// direction does not accumulate energy, and the ship never reads this state.
 const suitSheets=['mika','vera','nyx'].map(name=>{
  const art=new Image()
  art.src='pixels/'+name+'-motion.webp'
  return art
 })
-const rollPositions=[-1,-.42,0,.42,1,0,0,0,0]
-const seatPositions=[0,0,0,0,0,-.45,-1,.42,1]
+// Filter the flight load separately from the stick. Switching art should
+// never kick the suspension, even at a turn or during a hit.
 const suitResponse=[
- {frequency:24,drag:14,travel:.94},
- {frequency:26,drag:14,travel:1},
- {frequency:22,drag:13,travel:.91}
+ {frequency:21,drag:14.5,travel:.94},
+ {frequency:22,drag:14.5,travel:1},
+ {frequency:20,drag:14,travel:.91}
 ]
 function createSupport(){
  return {x:0,y:0,vx:0,vy:0,frameX:0,frameY:0}
@@ -35,61 +32,69 @@ function suitImpulse(m,x,y){
  const scale=m.shielded ? .31 : 1
  for(const [i,s] of m.supports.entries()){
   const side=i*2-1
-  s.vx-=scale*(84*sideForce+side*15)
-  s.vy-=scale*(155*vertical+76*Math.abs(sideForce)+42*side*sideForce)
+  s.vx-=scale*(57*sideForce+side*10)
+  s.vy-=scale*(125*vertical+54*Math.abs(sideForce)+30*side*sideForce)
  }
 }
-function advanceSupports(m,previous,dt){
+function advanceSupports(m,dt){
  const {frequency,drag,travel}=suitResponse[m.pilot]
- const loadX=Math.tanh(m.vx/245),loadY=Math.tanh(m.vy/245)
- const dx=loadX-m.loadX,dy=loadY-m.loadY
- m.loadX=loadX;m.loadY=loadY
- const turn=rollPositions[m.cell]-rollPositions[previous]
- const pitch=seatPositions[m.cell]-seatPositions[previous]
- // Spread the flight impulse over a frame. Small fixed-size substeps retain
- // the same rebound on a 30 Hz phone and a high-refresh desktop display.
- const steps=Math.ceil(dt*240),h=dt/steps
+ const targetX=Math.tanh(m.vx/245),targetY=Math.tanh(m.vy/245)
+ const steps=Math.ceil(dt*240),h=dt/steps,follow=1-Math.exp(-h/.055)
+ const [left,right]=m.supports
  for(let k=0;k<steps;k++){
-  const [left,right]=m.supports
+  const dx=(targetX-m.loadX)*follow,dy=(targetY-m.loadY)*follow
+  m.loadX+=dx;m.loadY+=dy
   const linkX=64*(right.x-left.x),linkY=42*(right.y-left.y)
   for(let i=0;i<2;i++){
    const s=m.supports[i],side=2*i-1
-   const rate=frequency*(1+side*.048)
-   const outer=-side*(dx+.4*turn)
-   const pushX=-66*dx-23*turn+side*(14*dy+6*pitch)
-   const pushY=-106*dy-38*pitch+47*Math.abs(dx)+38*outer+14*Math.abs(turn)
-   s.vx+=travel*pushX/steps-h*(rate*rate*s.x+1.15*drag*s.vx+side*linkX)
-   s.vy+=travel*pushY/steps-h*(rate*rate*s.y+drag*s.vy+side*linkY)
+   const rate=frequency*(1+side*.04)
+   const pushX=-76*dx+side*15*dy
+   const pushY=-111*dy+49*Math.abs(dx)-side*43*dx
+   s.vx+=travel*pushX-h*(rate*rate*s.x+1.15*drag*s.vx+side*linkX)
+   s.vy+=travel*pushY-h*(rate*rate*s.y+drag*s.vy+side*linkY)
    s.x+=s.vx*h;s.y+=s.vy*h
-   if(Math.abs(s.x)>2.5){s.x=Math.sign(s.x)*2.5;s.vx*=-.16}
-   if(Math.abs(s.y)>4.5){s.y=Math.sign(s.y)*4.5;s.vy*=-.16}
   }
  }
- // A slight dead band avoids flickering across pixel boundaries.
- const snap=(last,n,max)=>Math.abs(last-n)<.58?last:Math.max(-max,Math.min(max,Math.round(n)))
+ // Ease into the travel limits instead of reflecting velocity off a stop.
  for(const s of m.supports){
-  s.frameX=snap(s.frameX,s.x,2)
-  s.frameY=snap(s.frameY,s.y,4)
+  s.frameX=panelTravel(s.x,2)
+  s.frameY=panelTravel(s.y,4)
  }
 }
-function drawSuitMotion(ctx,index,cell,step,m){
+function panelTravel(value,limit){
+ const size=Math.abs(value),knee=limit*.75
+ if(size<.015)return 0
+ if(size<=knee)return value
+ return Math.sign(value)*(knee+(limit-knee)*Math.tanh((size-knee)/(limit-knee)))
+}
+function drawSuitMotion(ctx,index,cell,breath,m){
  const sheet=suitSheets[index]
  if(!sheet.complete||!sheet.naturalWidth)return
- // As the shoulders rise the supported material lags, then catches up
- // before the collar drops. Offsets are relative to the current breath cel.
- const breath=[0,1,1,0,-1,-1,0,0][step]
+ ctx.save()
  for(let side=0;side<2;side++){
   const {frameX,frameY}=m.supports[side]
-  const y=Math.min(4,Math.max(-4,frameY+breath))
+  const y=panelTravel(frameY+breath.lag,4)
   if(y===0&&frameX===0)continue
-  const row=(y+4)*5+frameX+2
-  ctx.drawImage(sheet,36*(cell*2+side),44*row,36,44,side?48:33,54-breathCels[step][0],36,44)
+  // The four adjacent relief samples share the same opaque footprint.
+  // Accumulate their coverage locally, leaving the rest of the sprite sharp.
+  const x0=Math.floor(frameX),y0=Math.floor(y)
+  const fx=frameX-x0,fy=y-y0
+  let total=0
+  for(let j=0;j<2;j++)for(let i=0;i<2;i++){
+   const weight=(i?fx:1-fx)*(j?fy:1-fy)
+   if(weight<=0)continue
+   total+=weight
+   ctx.globalAlpha=weight/total
+   const row=(y0+j+4)*5+x0+i+2
+   ctx.drawImage(sheet,36*(cell*2+side),44*row,36,44,side?48:33,54,36,44)
+  }
  }
+ ctx.restore()
 }
 function createRig(pilot=0){
  return {pilot,loadX:0,loadY:0,supports:[createSupport(),createSupport()],
   x:240,y:660,vx:0,vy:0,bank:0,pitch:0,elapsed:0,hitAge:1,
-  direction:'',desired:'',cell:restCell,timer:0,still:0,held:0,impact:'',shielded:false}
+  direction:'',desired:'',intent:'',cell:restCell,lean:0,leanRate:0,still:0,held:0,impact:'',shielded:false}
 }
 function strikeRig(m,source,p){
  const x=source.vx??(p.x-source.x),y=source.vy??(p.y-source.y)
@@ -98,35 +103,46 @@ function strikeRig(m,source,p){
  m.hitAge=0
  suitImpulse(m,x,y)
 }
-// Change drawings at the shoulder, then follow through with the head and hair.
-// Reversals always pass through the matching intermediate and center drawings.
+// All maneuvers travel along a drawing sequence. Carry velocity through
+// the center when changing sides instead of pausing or resetting the rig.
 function advanceCels(m,dt){
- m.timer=Math.max(0,m.timer-dt)
- m.held+=dt
- if(m.timer>0)return
- if(m.direction!==m.desired){
-  if(m.direction){
-   const [middle,peak]=flightCels[m.direction]
-   if(m.cell===peak){
-    m.cell=middle
-    m.timer=m.desired ? .046 : .072
-   }else{
-    m.cell=restCell
-    m.direction=''
-    m.timer=.038
-   }
-  }else{
-   m.direction=m.desired
+ const steps=Math.ceil(dt*180),h=dt/steps
+ const effort=smooth(50,235,Math.hypot(m.vx,m.vy))
+ for(let i=0;i<steps;i++){
+  const age=m.hitAge-dt+(i+1)*h
+  const struck=m.impact&&age<(m.shielded ? .125 : .2)
+  const intent=struck?m.impact:m.desired
+  if(intent!==m.intent){
+   m.intent=intent
    m.held=0
-   m.cell=flightCels[m.direction][0]
-   m.timer=.072
   }
- }else if(m.direction){
-  const [middle,peak]=flightCels[m.direction]
-  // Hair lifts only on the initial impulse, then falls back under its weight.
-  const sideways=m.direction==='left'||m.direction==='right'
-  m.cell=Math.hypot(m.vx,m.vy)>160&&m.held<(sideways ? .32 : .26)?peak:middle
+  if(!m.direction)m.direction=intent
+  const active=m.direction&&m.direction===intent
+  const reversing=intent&&!active
+  let goal=0
+  if(active){
+   m.held+=h
+   const middle=middlePoint(m.pilot,m.direction)
+   const settle=smooth(.315,.64,m.held)
+   goal=struck?(m.shielded?middle:1):middle*(.21+.79*effort)+(1-middle)*effort*(1-settle)
+  }
+  const speed=struck?7.4:reversing?4.9:3.85
+  const difference=goal-m.lean
+  const rate=reversing?-speed:Math.max(-speed,Math.min(speed,difference/(struck ? .04 : .069)))
+  m.leanRate+=(rate-m.leanRate)*(1-Math.exp(-h/.028))
+  const delta=m.leanRate*h
+  if(reversing&&m.lean+delta<=0){
+   m.direction=intent
+   m.lean=-(m.lean+delta)
+   m.leanRate=-m.leanRate
+  }else if(Math.abs(difference)<.002||delta*difference>0&&Math.abs(delta)>=Math.abs(difference)){
+   m.lean=goal
+   m.leanRate=0
+   if(!intent)m.direction=''
+  }else m.lean=Math.max(0,Math.min(1,m.lean+delta))
  }
+ const {a,b,t}=posePair(m)
+ m.cell=t<.5?a:b
 }
 function advanceRig(m,x,y,dt){
  if(dt<=0)return
@@ -148,9 +164,8 @@ function advanceRig(m,x,y,dt){
    (m.vx<0?'left':'right'):(m.vy<0?'up':'down')
   m.still=0
  }else if((m.still+=dt)>.042)m.desired=''
- const previous=m.cell
  advanceCels(m,dt)
- advanceSupports(m,previous,dt)
+ advanceSupports(m,dt)
 }
 function expressionRow(p){
  if(p.hurt>0)return 2
@@ -158,20 +173,16 @@ function expressionRow(p){
  const level=damageTier(p.hp,p.max)
  return level?level+2:0
 }
-function shownCell(m){
- if(m.hitAge>=.32||!m.impact)return m.cell
- const [middle,peak]=flightCels[m.impact]
- if(m.shielded)return m.hitAge<.11?middle:m.cell
- if(m.hitAge<.04)return middle
- if(m.hitAge<.15)return peak
- if(m.hitAge<.22)return middle
- if(m.hitAge<.27)return restCell
- return flightCels[{left:'right',right:'left',up:'down',down:'up'}[m.impact]][0]
+function shownCell(m){return m.cell}
+function middlePoint(index,direction){
+ if(direction==='down')return .32
+ if(direction==='up')return .61
+ return direction==='right'?[.32,.34,.30][index]:[.51,.49,.48][index]
 }
-function spriteSurface(){
+function spriteSurface(readback=false){
  const tile=document.createElement('canvas')
  tile.width=tile.height=portraitSize
- const g=tile.getContext('2d')
+ const g=tile.getContext('2d',{willReadFrequently:readback})
  g.imageSmoothingEnabled=false
  return g
 }
@@ -254,36 +265,32 @@ const features=[
   [48,56,59,55,54,64]
  ],
 ]
-// Exposures of shoulders, chin and lower suit in native pixels. The lap belt
-// and hands never leave the controls. Inhale is shorter than exhale.
-const breathCels=[
- [0,0,0],[1,0,0],[2,1,0],[3,1,1],[3,2,1],[2,2,1],[1,1,0],[0,1,0]
-]
-const breathEnds=[.12,.22,.30,.38,.52,.64,.76,.84,1]
-function breathCell(m,index){
- const phase=(m.elapsed/[3.04,2.58,3.35][index])%1
- const step=breathEnds.findIndex(t=>phase<t)
- return step%breathCels.length
+// The chest leads the chin, while the harness follows with less travel.
+// Sample the whole breath instead of holding each drawing for a third
+// of a second. Preserve the short inhale and the pilot-specific cadence.
+const breathCount=72
+const breathCycle=Array.from({length:breathCount},(_,i)=>{
+ const phase=i/breathCount
+ const lift=delay=>smooth(.015+delay,.385+delay,phase)-smooth(.43+delay,.94+delay,phase)
+ return {chest:3*lift(0),chin:2*lift(.05),belt:lift(.025),
+  lag:.78*(smooth(.01,.20,phase)-smooth(.20,.41,phase)
+           -smooth(.43,.66,phase)+smooth(.66,.95,phase))}
+})
+function breathFrame(m,index){
+ const t=(m.elapsed/[3.04,2.58,3.35][index])%1
+ return breathCycle[Math.floor(t*breathCount)]
 }
-const breathingFrames=new Map()
-function uniformFrame(index,cell,step){
- const id=(index*9+cell)*8+step
- if(breathingFrames.has(id))return breathingFrames.get(id)
- const g=spriteSurface(),art=poseSheets[index]
- const x=cell%3*poseSize,y=Math.floor(cell/3)*poseSize
- const [shoulder,head,waist]=breathCels[step]
- const neck=features[index][cell][5]+7
- // Integer, one-to-one sprite cuts. Cover the seam under the chin and
- // expose extra rows of the flight suit at the waist during inhalation.
- function layer(first,end,lift){
-  g.drawImage(art,x,y+first,poseSize,end-first,3,6+first-lift,poseSize,end-first)
- }
- layer(95,108,0)
- layer(91,95+waist,waist)
- layer(neck,91+shoulder-waist,shoulder)
- layer(0,neck+Math.max(0,head-shoulder),head)
- breathingFrames.set(id,g.canvas)
- return g.canvas
+function drawBreath(ctx,art,eyeY,breath){
+ const {chest,chin,belt}=breath
+ const seam=Math.min(79,Math.round(eyeY+16))
+ // Overlap the edge below the chin and pin the last rows to the seat.
+ // The preview can resolve one third of a native pixel without softening
+ // the ink. The HUD uses the same positions on its own pixel grid.
+ const strip=(top,end,lift)=>ctx.drawImage(art,0,top,114,end-top,0,top-lift,114,end-top)
+ strip(101,114,0)
+ strip(97,102,belt)
+ strip(seam,100,chest)
+ strip(0,seam+1,chin)
 }
 const facePaint=[
  ['#ffb580','#f17c52','#58dfff'],
@@ -302,12 +309,12 @@ const mouths=[
  ['.kkkkkkk.','kwwwwwwwk','kddddwwwk','.kkkkkkk.'],
  ['.kkkkk.','kwwwwwk','krrrrrk','krppprk','.kkkkk.']
 ]
-function drawFace(g,index,cell,step,row,blink){
+function drawFace(g,index,cell,row,blink){
  if(!row&&!blink)return
  const [lx,ly,rx,ry,mx,my]=features[index][cell]
  const [s,d,c]=facePaint[index]
  const palette={s,d,c,k:'#190e24',i:'#271634',w:'#fff6e0',r:'#580e2a',p:'#ff5770'}
- const dy=6-breathCels[step][1],slope=(ry-ly)/(rx-lx)
+ const dy=6,slope=(ry-ly)/(rx-lx)
  function stamp(lines,x,y,mirror=false){
   const center=Math.floor(lines[0].length/2)
   for(let j=0;j<lines.length;j++)for(let i=0;i<lines[j].length;i++){
@@ -336,20 +343,150 @@ function drawFace(g,index,cell,step,row,blink){
   }
  }
 }
-function renderPortrait(ctx,index,p,m,cell=shownCell(m)){
+// The collar and the head turn about different pivots. A pose records the
+// projected eye line and the zipper where the two suit panels meet.
+const closures=[
+ [[57,80,.42],[54,80,.14],[55,80,0],[53,81,-.15],[55,81,-.43],[55,73,0],[56,70,0],[56,82,0],[55,85,0]],
+ [[65,75,.38],[57,76,.13],[54,77,0],[51,76,-.12],[49,76,-.40],[55,69,0],[56,69,0],[55,79,0],[56,86,0]],
+ [[59,75,.39],[58,75,.17],[55,74,0],[59,74,-.16],[48,73,-.41],[55,68,0],[56,68,0],[55,79,0],[55,85,0]]
+]
+// Pad centers are independent of the zipper. In a bank, the hands hold
+// the controls while the upper arms rotate with the harness.
+const pads=[
+ [[24,68,67,51],[28,64,73,57],[29,63,80,63],[33,57,78,70],[38,51,82,76],[30,63,80,63],[30,62,80,62],[29,58,80,58],[27,57,80,57]],
+ [[33,71,72,53],[34,65,72,59],[32,62,77,62],[33,59,75,66],[40,50,79,75],[32,61,77,61],[32,59,77,59],[30,57,78,57],[28,58,83,58]],
+ [[19,58,66,53],[25,59,70,60],[28,60,77,60],[35,56,80,69],[41,45,87,58],[28,58,77,58],[28,59,76,59],[26,56,80,56],[25,51,82,51]]
+]
+const joints=features.map((poses,index)=>poses.map(([lx,ly,rx,ry],cell)=>{
+ const [x,y,slope]=closures[index][cell]
+ const [ax,ay,bx,by]=pads[index][cell]
+ return [3+(lx+rx)/2,6+(ly+ry)/2,Math.atan2(ry-ly,rx-lx),x+3,y+6,-Math.atan(slope),ax+3,ay+6,bx+3,by+6]
+}))
+function posePair(m){
+ if(!m.direction)return {a:restCell,b:restCell,t:0}
+ const [mid,peak]=flightCels[m.direction]
+ const middle=middlePoint(m.pilot,m.direction)
+ const near=m.lean<=middle
+ const fraction=near?m.lean/middle:(m.lean-middle)/(1-middle)
+ return {a:near?restCell:mid,b:near?mid:peak,t:Math.round(fraction*32)/32}
+}
+function poseJoints(m,pair=posePair(m)){
+ const {a,b,t}=pair
+ const frames=joints[m.pilot]
+ if(!t)return frames[a]
+ if(t===1)return frames[b]
+ return frames[a].map((v,i)=>v+(frames[b][i]-v)*t)
+}
+// Cache integer sprite addresses for the articulated poses. A pose map
+// contains native pixel indices for a single articulated drawing.
+// The instrument panel and canopy are never part of the animated layer.
+const jointMaps=new Map()
+function jointMap(index,cell,target){
+ const source=joints[index][cell]
+ if(target===source)return null
+ const key=index+':'+cell+':'+target.join(',')
+ if(jointMaps.has(key))return jointMaps.get(key)
+ const [hx,hy,ha,cx,cy,ca]=target
+ const headAngle=source[2]-ha,chestAngle=source[5]-ca
+ const hc=Math.cos(headAngle),hs=Math.sin(headAngle)
+ const cc=Math.cos(chestAngle),cs=Math.sin(chestAngle)
+ const n=portraitSize,indices=new Uint16Array(n*n)
+ // Rigid skull and chest, with a short chain at the neck. The lower
+ // spine is supported by the seat and the wrists stay on the controls.
+ for(let y=0;y<n;y++){
+  const head=1-smooth(hy+12,Math.max(hy+22,cy-10),y)
+  const belt=1-smooth(cy,104,y)
+  const headX=source[0]-hc*hx-hs*(y-hy),headY=source[1]-hs*hx+hc*(y-hy)
+  const suitX=source[3]-cc*cx-cs*(y-cy),suitY=source[4]-cs*cx+cc*(y-cy)
+  for(let x=0;x<n;x++){
+   const k=x<cx?6:8,dx=x-target[k],dy=y-target[k+1]
+   const pad=1-smooth(46,440,dx*dx+dy*dy)
+   const reach=smooth(22,40,Math.abs(x-cx))
+   const neck=head*(1-reach*smooth(hy+5,hy+26,y))
+   const torso=(1-neck)*belt*(1-reach*smooth(57,99,y))
+   const fixed=1-neck-torso
+   const baseX=neck*(headX+hc*x)+torso*(suitX+cc*x)+fixed*x
+   const baseY=neck*(headY+hs*x)+torso*(suitY+cs*x)+fixed*y
+   const u=Math.round(baseX*(1-pad)+pad*(source[k]+cc*dx-cs*dy))
+   const v=Math.round(baseY*(1-pad)+pad*(source[k+1]+cs*dx+cc*dy))
+   indices[y*n+x]=u>=0&&u<n&&v>=0&&v<n?v*n+u:0
+  }
+ }
+ if(jointMaps.size>=80)jointMaps.delete(jointMaps.keys().next().value)
+ jointMaps.set(key,indices)
+ return indices
+}
+let portraitParts
+function drawInk(g,index,cell,m,row,blink,breath){
+ g.clearRect(0,0,114,114)
+ g.drawImage(poseSheets[index],cell%3*108,Math.floor(cell/3)*108,108,108,3,6,108,108)
+ drawSuitMotion(g,index,cell,breath,m)
+ drawFace(g,index,cell,row,blink)
+}
+// The shoulders start the change of drawing. Hair follows a little later.
+// Expose only one expression at a time. Both drawings share joint positions,
+// so the face and the suit cannot shake loose from the movement of the head.
+function poseExposure(x,y,hx,hy,t){
+ const dx=Math.abs(x-hx),dy=y-hy
+ if(dx<15&&dy>=-8&&dy<15)return t<.5?0:1
+ if(dy<-7||dy<15&&dx>15)return smooth(.40,.73,t)
+ const delay=.09*smooth(68,102,y)
+ return smooth(.30+delay,.58+delay,t)
+}
+function drawPilot(ctx,index,m,row,blink,pose){
+ if(!portraitParts){
+  const paint=spriteSurface(true),output=paint.createImageData(114,114)
+  portraitParts={paint,output}
+ }
+ const {paint,output}=portraitParts
+ const pair=pose===undefined?posePair(m):{a:pose,b:pose,t:0}
+ const target=poseJoints(m,pair),[hx,hy]=target
+ const breath=breathFrame(m,index)
+ const {a,b,t}=pair
+ if(!t||t===1){
+  drawInk(paint,index,t?b:a,m,row,blink,breath)
+ }else{
+  const first=t>=.73?b:a
+  drawInk(paint,index,first,m,row,blink,breath)
+  const raw=paint.getImageData(0,0,114,114).data
+  const src=new Uint32Array(raw.buffer),pixels=new Uint32Array(output.data.buffer)
+  const from=jointMap(index,first,target)
+  if(t<=.30||t>=.73){
+   for(let i=0;i<pixels.length;i++)pixels[i]=src[from[i]]
+  }else{
+   drawInk(paint,index,b,m,row,blink,breath)
+   const next=paint.getImageData(0,0,114,114).data
+   const dest=new Uint32Array(next.buffer),to=jointMap(index,b,target)
+   const out=output.data
+   for(let y=0,i=0;y<114;y++)for(let x=0;x<114;x++,i++){
+    const u=from[i],v=to[i]
+    const w=poseExposure(x,y,hx,hy,t)
+    if(w===0||src[u]===dest[v])pixels[i]=src[u]
+    else if(w===1)pixels[i]=dest[v]
+    else{
+     const left=raw[u*4+3]*(1-w),right=next[v*4+3]*w
+     const alpha=left+right
+     if(!alpha){pixels[i]=0;continue}
+     for(let k=0;k<3;k++)out[i*4+k]=(left*raw[u*4+k]+right*next[v*4+k])/alpha
+     out[i*4+3]=alpha
+    }
+   }
+  }
+  paint.putImageData(output,0,0)
+ }
+ drawBreath(ctx,paint.canvas,hy,breath)
+}
+function renderPortrait(ctx,index,p,m,pose){
  const row=expressionRow(p),sheet=poseSheets[index]
  if(!sheet.naturalWidth||!sheet.complete){
   ctx.drawImage(avatars,index*114,Math.min(row,2)*114,114,114,6,5,114,114)
   return
  }
- const step=breathCell(m,index)
  const blink=(m.elapsed+1.67)%[4.73,3.91,5.12][index]<.105
  ctx.save()
  ctx.translate(6,5)
  ctx.imageSmoothingEnabled=false
  ctx.drawImage(backrest(index,row===2||damageTier(p.hp,p.max)===3),0,0)
- ctx.drawImage(uniformFrame(index,cell,step),0,0)
- drawSuitMotion(ctx,index,cell,step,m)
- drawFace(ctx,index,cell,step,row,blink)
+ drawPilot(ctx,index,m,row,blink,pose)
  ctx.restore()
 }
