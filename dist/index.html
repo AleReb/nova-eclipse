@@ -17,7 +17,7 @@ section:not(.home){background:#070921ed}section.home{padding-top:10cqw}button sp
 #pause{width:12%;top:2.5%;font-size:4cqw}
 </style>
 <main><canvas width=480 height=800></canvas><button id=pause hidden aria-label="Pausa">Ⅱ</button><button id="sound" hidden aria-label="Activar o silenciar audio">♫</button><section></section></main>
-<script>
+<script src="rig.js"></script><script>
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),panel=document.querySelector('section'),pauseButton=document.querySelector('#pause'),random=Math.random,pi=Math.PI
 let mode='home',player,enemies,shots,threats,particles=[],stage,score,time,spawn,fire,clock=0,best=0,drag,keys={},last=0
 try{best=+localStorage.novaBest||0}catch{}
@@ -82,7 +82,7 @@ let lap=1,kills=0,drops=[],wave,nextDrop,duration,notice='',noticeTime=0,dropInd
 const items=[['R','RÁFAGA','#ffcf60'],['✦','NOVA','#c997ff'],['S','ESCUDO','#59deff'],['+','REPARACIÓN','#64ffad']]
 let motion
 function sector(){
- motion={x:240,y:660,dx:0,dy:0,vx:0,vy:0,ax:0,ay:0}
+ motion=createRig()
 
  drops=[];wave=5;nextDrop=3;duration=25+Math.min(lap*3,20);noticeTime=0
 time=spawn=fire=0;enemies=[];shots=[];threats=[];player.x=240;player.y=660;player.safe=1;deployEscorts();play()}
@@ -153,7 +153,7 @@ function hit(){
  if(p.safe>0)return
  effect("impact",.48,.3)
  if(p.shield){p.shield--;p.safe=.85;p.alarm=.55;burst(p,'#59deff');return}
- p.safe=1.45;p.hp--;p.hurt=.85;burst(p,'#ff7755')
+ p.safe=1.45;p.hp--;p.hurt=.85;motion.body[3]-=88;motion.left[3]+=135;motion.right[3]+=120;burst(p,'#ff7755')
 }
 function collect(i){
  effect("pickup",.33,.12)
@@ -244,15 +244,7 @@ function update(dt){
  let p=player;time+=dt;spawn-=dt;fire-=dt;p.safe-=dt
  for(let [axis,a,b,c,d,min,max] of [['x','ArrowLeft','KeyA','ArrowRight','KeyD',17,463],['y','ArrowUp','KeyW','ArrowDown','KeyS',158,770]])
  p[axis]=Math.min(max,Math.max(min,p[axis]+dt*[330,390,260][hull]*(!!(keys[c]||keys[d])-!!(keys[a]||keys[b]))))
- let m=motion
- for(let axis of ['x','y']){
- let v='v'+axis,d='d'+axis,a='a'+axis
- let velocity=Math.max(-620,Math.min(620,(p[axis]-m[axis])/Math.max(dt,.008)))
- m[a]-=(velocity-m[v])*.19
- m[v]=velocity;m[axis]=p[axis]
- m[a]-=(150*m[d]+11*m[a])*dt
- m[d]=Math.max(-6,Math.min(6,m[d]+m[a]*dt))
- }
+ advanceRig(motion,p.x,p.y,dt)
  systems(dt);updateEscorts(dt)
  if(fire<=0){
  effect("laser",.075,.16)
@@ -429,14 +421,7 @@ function frame(now){
  let tint=['#69fbe5','#ffcf60','#ff586c'][row]
  rect(0,0,480,125,'#080d20')
  rect(4,3,118,118,tint)
- if(avatars.naturalWidth){
- let w=avatars.naturalWidth/3,h=avatars.naturalHeight/3
- ctx.save();ctx.beginPath();ctx.rect(6,5,114,114);ctx.clip()
- ctx.translate(63+motion.dx,62+motion.dy)
- ctx.rotate(-motion.dx*.009)
- ctx.drawImage(avatars,hull*w,row*h,w,h,-65,-65,130,130)
- ctx.restore()
- }
+ if(avatars.naturalWidth)renderPortrait(ctx,avatars,hull,row,motion,time)
  label(pilots[hull].toUpperCase(),136,31,22,tint)
  label('♥ '+p.hp+'/'+p.max,136,59,20,'#ff829a')
  label('VUELTA '+lap,136,85,16)
