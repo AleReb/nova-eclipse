@@ -13,6 +13,22 @@ const api=new Function('Image','panel','colors','crew','pilots','menu',src+
 for(const pilot of [0,1,2]){
  api.showCrew(pilot)
  const demo=api.get(),radar=demo.radar,rig=demo.rig
+ const sheet=panel.querySelector('#toggleSheet')
+ sheet.click()
+ assert.equal(demo.view,'atlas')
+ assert.equal(demo.canvas.width,570)
+ demo.canvas.getBoundingClientRect=()=>({left:15,top:18,width:300,height:300})
+ demo.canvas.onclick({clientX:27,clientY:310})
+ assert(demo.paused&&demo.study.chest.x<-.9&&demo.study.chest.y>.9)
+ assert.equal(demo.view,'motion')
+ const parts=panel.querySelector('#parts')
+ parts.click()
+ assert.equal(demo.view,'parts')
+ panel.querySelector('#guides').click()
+ assert(demo.guides&&demo.view==='motion')
+ panel.querySelector('#guides').click()
+ panel.querySelector('#freeze').click()
+ assert(!demo.paused&&!demo.study)
  const advance=(n=1)=>{for(let f=0;f<n;f++)api.sampleManeuver(demo,1/60)}
  const event=(x,y)=>({pointerId:12,clientX:x,clientY:y})
  radar.onpointerdown(event(56,56))

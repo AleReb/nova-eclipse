@@ -81,7 +81,8 @@ section.plans{
 .flightDeck #demoShip{width:27.5cqw;height:27.5cqw;outline:1px solid #536687;cursor:grab}
 .flightDeck #demoShip:active{cursor:grabbing;outline-color:var(--tint)}
 .plans .flightDeck small{letter-spacing:0;white-space:nowrap;font:500 3.15cqw Arial;color:#c7d9f6;text-align:center}
-.plans .flightDeck aside button{width:100%;font-size:3cqw;padding:1.55cqw 0}
+.plans .flightDeck aside button{width:100%;font-size:3cqw;padding:1.04cqw 0}
 .plans:has(.flightDeck) .driveTabs button{padding:1.95cqw 0}
 .plans:has(.flightDeck) .crewActions{margin-top:.4cqw;display:grid;grid-template-columns:1fr 1fr 1fr 1.26fr;gap:1.3cqw}
 .plans .crewActions button,.plans .crewActions #crewHangar{width:100%;font-size:3.1cqw}
+.flightDeck .atlas{cursor:zoom-in}

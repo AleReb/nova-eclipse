@@ -11,11 +11,6 @@ function smooth(lo,hi,x){
  const t=Math.max(0,Math.min(1,(x-lo)/(hi-lo)))
  return t*t*(3-2*t)
 }
-const suitSheets=['mika','vera','nyx'].map(name=>{
- const art=new Image()
- art.src='pixels/'+name+'-motion.webp'
- return art
-})
 // Filter the flight load separately from the stick. Switching art should
 // never kick the suspension, even at a turn or during a hit.
 const suitResponse=[
@@ -67,30 +62,6 @@ function panelTravel(value,limit){
  if(size<=knee)return value
  return Math.sign(value)*(knee+(limit-knee)*Math.tanh((size-knee)/(limit-knee)))
 }
-function drawSuitMotion(ctx,index,cell,breath,m){
- const sheet=suitSheets[index]
- if(!sheet.complete||!sheet.naturalWidth)return
- ctx.save()
- for(let side=0;side<2;side++){
-  const {frameX,frameY}=m.supports[side]
-  const y=panelTravel(frameY+breath.lag,4)
-  if(y===0&&frameX===0)continue
-  // The four adjacent relief samples share the same opaque footprint.
-  // Accumulate their coverage locally, leaving the rest of the sprite sharp.
-  const x0=Math.floor(frameX),y0=Math.floor(y)
-  const fx=frameX-x0,fy=y-y0
-  let total=0
-  for(let j=0;j<2;j++)for(let i=0;i<2;i++){
-   const weight=(i?fx:1-fx)*(j?fy:1-fy)
-   if(weight<=0)continue
-   total+=weight
-   ctx.globalAlpha=weight/total
-   const row=(y0+j+4)*5+x0+i+2
-   ctx.drawImage(sheet,36*(cell*2+side),44*row,36,44,side?48:33,54,36,44)
-  }
- }
- ctx.restore()
-}
 // The portrait receives positions from the simulation, including wall stops
 // and touch drags. All rates below are in seconds, angles in radians.
 // Tuning constants describe the three suits and seats, not measured G loads.
@@ -103,7 +74,7 @@ function jointState(){return {x:0,y:0,vx:0,vy:0}}
 function createRig(pilot=0){
  return {pilot,loadX:0,loadY:0,supports:[createSupport(),createSupport()],
   x:240,y:660,vx:0,vy:0,bank:0,pitch:0,elapsed:0,hitAge:1,
-  cell:restCell,previous:restCell,exposure:1,shielded:false,
+  cell:restCell,vest:-1,viewAge:1,shielded:false,
   telemetry:{vx:0,vy:0,ax:0,ay:0,jx:0,jy:0},
   lumbar:jointState(),chest:jointState(),head:jointState(),hair:jointState(),
   breathing:0,blinkClock:1.67,fatigue:0,stress:0}
@@ -185,7 +156,6 @@ function expressionRow(p){
  const level=damageTier(p.hp,p.max)
  return level?level+2:0
 }
-function shownCell(m){return m.cell}
 function spriteSurface(readback=false){
  const tile=document.createElement('canvas')
  tile.width=tile.height=portraitSize
@@ -287,18 +257,6 @@ function breathFrame(m,index){
  const t=m.breathing%1
  return breathCycle[Math.floor(t*breathCount)]
 }
-function drawBreath(ctx,art,eyeY,breath){
- const {chest,chin,belt}=breath
- const seam=Math.min(79,Math.round(eyeY+16))
- // Overlap the edge below the chin and pin the last rows to the seat.
- // The preview can resolve one third of a native pixel without softening
- // the ink. The HUD uses the same positions on its own pixel grid.
- const strip=(top,end,lift)=>ctx.drawImage(art,0,top,114,end-top,0,top-lift,114,end-top)
- strip(101,114,0)
- strip(97,102,belt)
- strip(seam,100,chest)
- strip(0,seam+1,chin)
-}
 const facePaint=[
  ['#ffb580','#f17c52','#58dfff'],
  ['#ffbc82','#e87140','#ffab21'],
@@ -369,31 +327,42 @@ const joints=features.map((poses,index)=>poses.map(([lx,ly,rx,ry],cell)=>{
  const [ax,ay,bx,by]=pads[index][cell]
  return [3+(lx+rx)/2,6+(ly+ry)/2,Math.atan2(ry-ly,rx-lx),x+3,y+6,-Math.atan(slope),ax+3,ay+6,bx+3,by+6]
 }))
-// Art supplies the view of the face, clothing, folds and flying hair.
-// The skeleton supplies both axes, even with a single drawing on screen.
-function chooseDrawing(m,dt){
- const roll=.38*m.lumbar.x+.42*m.chest.x+.2*m.head.x
- const pitch=.26*m.lumbar.y+.38*m.chest.y+.36*m.head.y
- const ax=Math.abs(roll),ay=Math.abs(pitch)
- const lateral=m.cell!==restCell&&m.cell<=4
- const along=ax>(lateral ? .86 : 1.16)*ay
- const amount=along?ax:ay
- const dir=along?(roll<0?'left':'right'):(pitch<0?'up':'down')
- const [mid,peak]=flightCels[dir]
- const edge=along ? .24:(pitch<0 ? .32:.20)
- const edge2=along ? .67:.72
- const next=amount<edge+(m.cell===restCell ? .035:-.035)?restCell:
-  amount>edge2+(m.cell===peak?-.045:.02)?peak:mid
- // Keep the exposure short and finite, even if a finger holds a threshold.
- m.exposure=Math.min(1,m.exposure+dt/.066)
- if(next!==m.cell&&m.exposure>=.68){
-  m.previous=m.cell
-  m.cell=next
-  m.exposure=Math.min(1,dt/.066)
- }
+// The face is a single inked view, selected from the head's motion.
+// A dead band keeps a sustained diagonal from alternating drawings.
+function selectHead(index,roll,pitch,last=restCell){
+ const vertical=last>=5
+ const usePitch=Math.abs(pitch)>(vertical ? .51 : .76)*Math.abs(roll)
+ const along=usePitch?pitch:roll
+ const direction=usePitch?(along<0?'up':'down'):(along<0?'left':'right')
+ const [mid,peak]=flightCels[direction]
+ const amount=Math.abs(along)
+ const threshold=usePitch ? .29:.43
+ if(amount<threshold+(last===restCell ? .045:-.045))return restCell
+ // Keep the braid on the same side of the head at every bank angle.
+ if(index===2&&!usePitch)return mid
+ const edge=usePitch ? .72:.79
+ return amount>=edge+(last===peak?-.05:.025)?peak:mid
 }
-function posePair(m){
- return m.exposure>=1?{a:m.cell,b:m.cell,t:0}:{a:m.previous,b:m.cell,t:m.exposure}
+function chooseDrawing(m,dt){
+ // Offset the torso and head thresholds so the full silhouette never
+ // changes on a single pose boundary. Hold the ink between thresholds.
+ const pitch=m.chest.y
+ if(pitch<-.58)m.vest=0
+ else if(pitch>.58)m.vest=1
+ else if((m.vest===0&&pitch>-.4)||(m.vest===1&&pitch<.4))m.vest=-1
+ m.viewAge+=dt
+ let next=selectHead(m.pilot,m.head.x,m.head.y,m.cell)
+ // Pass through an adjacent view even on a one-frame stick reversal.
+ if(m.cell!==restCell&&next!==m.cell){
+  const path=Object.values(flightCels).find(pair=>pair.includes(m.cell))
+  if(next!==path[0]&&next!==path[1])next=m.cell===path[1]?path[0]:restCell
+ }else if(m.cell===restCell&&next!==restCell){
+  next=Object.values(flightCels).find(pair=>pair.includes(next))[0]
+ }
+ if(next!==m.cell&&m.viewAge>=.055){
+  m.cell=next
+  m.viewAge=0
+ }
 }
 // Three rigid links in seat space. Positive Z points toward the canopy.
 // Project each link and a front surface offset into the orthographic
@@ -427,119 +396,7 @@ function poseJoints(m){
   ...pad(6,-1),...pad(8,1),lower.x*.56,lower.y*.42,
   f.swing*limit(hair.x-head.x),f.swing*limit(hair.y-head.y)]
 }
-// The elbow follows the upper arm, while the lower arm stays constrained
-// by the matching stick. Each arm has a separate hinge and rest position.
-function elbows(points,baseline){
- const arms=[]
- for(const k of [6,8]){
-  const side=k===6?-1:1
-  const dx=points[k]-baseline[k],dy=points[k+1]-baseline[k+1]
-  const anchorX=57+side*38,anchorY=108
-  const length=Math.hypot(points[k]-anchorX,points[k+1]-anchorY)
-  const flex=side*Math.min(4,Math.max(-2,(39-length)*.24))
-  arms.push({x:(points[k]+anchorX)*.5+side*3+flex,
-    y:(points[k+1]+anchorY)*.5,dx:dx*.5+flex,dy:dy*.5})
- }
- return arms
-}
-// Rasterize at native resolution, using the ink from one registered
-// pose per sample. The cockpit and HUD never enter this pass.
-const addressBuffers=[new Uint16Array(114*114),new Uint16Array(114*114)]
-function jointMap(index,cell,target,slot=0){
- const source=joints[index][cell],neutral=joints[index][restCell]
- const [hx,hy,ha,cx,cy,ca,,,,,waistX,waistY,hairX,hairY]=target
- const arms=elbows(target,neutral),oldArms=elbows(source,neutral)
- const headAngle=source[2]-ha,chestAngle=source[5]-ca
- const hc=Math.cos(headAngle),hs=Math.sin(headAngle)
- const cc=Math.cos(chestAngle),cs=Math.sin(chestAngle)
- const n=portraitSize,indices=addressBuffers[slot]
- for(let y=0;y<n;y++){
-  const head=1-smooth(hy+12,Math.max(hy+22,cy-10),y)
-  const waist=smooth(cy-2,96,y),lock=smooth(95,104,y)
-  const headX=source[0]-hc*hx-hs*(y-hy),headY=source[1]-hs*hx+hc*(y-hy)
-  const suitX=source[3]-cc*cx-cs*(y-cy),suitY=source[4]-cs*cx+cc*(y-cy)
-  const crown=smooth(5,23,hy-y)
-  for(let x=0;x<n;x++){
-   const side=x<cx?0:1,k=side?8:6,dx=x-target[k],dy=y-target[k+1]
-   const pad=(1-smooth(40,440,dx*dx+dy*dy))*smooth(11,21,Math.abs(x-hx)+.4*Math.abs(y-hy))
-   const reach=smooth(19,35,Math.abs(x-cx))
-   const neck=head*(1-reach*smooth(hy+5,hy+26,y))
-   const tips=Math.max(crown,smooth(14,29,Math.abs(x-hx))*(1-smooth(hy,hy+23,y)))
-   const ribX=suitX+cc*x,ribY=suitY+cs*x
-   const trunkX=ribX+waist*(x-waistX-ribX)
-   const trunkY=ribY+waist*(y-waistY-ribY)
-   const baseX=neck*(headX+hc*x-tips*hairX)+(1-neck)*trunkX
-   const baseY=neck*(headY+hs*x-tips*hairY)+(1-neck)*trunkY
-   const elbow=arms[side],old=oldArms[side]
-   const hinge=reach*smooth(target[k+1]-4,elbow.y,y)
-   const armX=baseX+hinge*(x+old.dx-elbow.dx-baseX)
-   const armY=baseY+hinge*(y+old.dy-elbow.dy-baseY)
-   const skinX=armX*(1-pad)+pad*(source[k]+cc*dx-cs*dy)
-   const skinY=armY*(1-pad)+pad*(source[k+1]+cs*dx+cc*dy)
-   const u=Math.round(skinX+lock*(x-skinX)),v=Math.round(skinY+lock*(y-skinY))
-   indices[y*n+x]=u>=0&&u<n&&v>=0&&v<n?v*n+u:0
-  }
- }
- return indices
-}
-let portraitParts
-function drawInk(g,index,cell,m,row,blink,breath){
- g.clearRect(0,0,114,114)
- g.drawImage(poseSheets[index],cell%3*108,Math.floor(cell/3)*108,108,108,3,6,108,108)
- drawSuitMotion(g,index,cell,breath,m)
- drawFace(g,index,cell,row,blink)
-}
-// The old and new cels share all joint positions during the transition.
-// Keep eyes and mouth on a single drawing, even in slow motion.
-function drawPilot(ctx,index,m,row,blink,pose){
- if(!portraitParts){
-  const paint=spriteSurface(true),output=paint.createImageData(114,114)
-  portraitParts={paint,output,pixels:new Uint32Array(output.data.buffer)}
- }
- const {paint,output,pixels}=portraitParts
- const breath=breathFrame(m,index)
- if(pose!==undefined){
-  drawInk(paint,index,pose,m,row,blink,breath)
-  drawBreath(ctx,paint.canvas,joints[index][pose][1],breath)
-  return
- }
- const {a,b,t}=posePair(m)
- const target=poseJoints(m),[hx,hy]=target
- const neutral=joints[index][restCell]
- drawInk(paint,index,a,m,row,blink,breath)
- if(t||a!==restCell||Math.abs(hx-neutral[0])+Math.abs(hy-neutral[1])>.04||
-    Math.abs(target[12])+Math.abs(target[13])>.05||Math.abs(target[3]-neutral[3])>.04){
-  const raw=paint.getImageData(0,0,114,114).data
-  const src=new Uint32Array(raw.buffer),from=jointMap(index,a,target)
-  if(t===0){
-   for(let i=0;i<pixels.length;i++)pixels[i]=src[from[i]]
-  }else{
-   drawInk(paint,index,b,m,row,blink,breath)
-   const next=paint.getImageData(0,0,114,114).data
-   const dest=new Uint32Array(next.buffer),to=jointMap(index,b,target,1)
-   const out=output.data,cloth=smooth(.04,.84,t),hair=smooth(.20,.97,t)
-   for(let y=0,i=0;y<114;y++)for(let x=0;x<114;x++,i++){
-    const u=from[i],v=to[i],face=Math.abs(x-hx)<15&&y>hy-9&&y<hy+15
-    const w=face?(t<.5?0:1):y<hy+13?hair:cloth
-    if(w===0||src[u]===dest[v])pixels[i]=src[u]
-    else if(w===1)pixels[i]=dest[v]
-    else{
-     const left=raw[u*4+3]*(1-w),right=next[v*4+3]*w
-     const alpha=left+right
-     if(!alpha){pixels[i]=0;continue}
-     for(let k=0;k<3;k++)out[i*4+k]=(left*raw[u*4+k]+right*next[v*4+k])/alpha
-     out[i*4+3]=alpha
-    }
-   }
-  }
-  paint.putImageData(output,0,0)
- }
- // Use the same gloves and buckle in every view. The sleeves bend above.
- paint.clearRect(0,104,114,10)
- paint.drawImage(poseSheets[index],216,98,108,10,3,104,108,10)
- drawBreath(ctx,paint.canvas,hy,breath)
-}
-function renderPortrait(ctx,index,p,m,pose){
+function renderPortrait(ctx,index,p,m){
  const row=expressionRow(p),sheet=poseSheets[index]
  if(!sheet.naturalWidth||!sheet.complete){
   ctx.drawImage(avatars,index*114,Math.min(row,2)*114,114,114,6,5,114,114)
@@ -550,6 +407,6 @@ function renderPortrait(ctx,index,p,m,pose){
  ctx.translate(6,5)
  ctx.imageSmoothingEnabled=false
  ctx.drawImage(backrest(index,row===2||damageTier(p.hp,p.max)===3),0,0)
- drawPilot(ctx,index,m,row,blink,pose)
+ drawPilot(ctx,index,m,row,blink)
  ctx.restore()
 }

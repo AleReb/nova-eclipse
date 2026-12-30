@@ -115,18 +115,111 @@ const rehearsals={
  7:[[.44,1,-1],[.88,-1,1],[.44,1,-1],[.4,0,0],[.44,-1,-1],[.88,1,1],[.44,-1,-1],[.5,0,0]],
  8:[[.61,0,-1],[.95,0,0],[.61,0,1],[1.05,0,0]]
 }
-function togglePoseSheet(){
+// Independent viewing rigs keep the running maneuver intact when a tile
+// is inspected. Each contact sheet is rendered once per pilot and damage level.
+const banks=[-.94,-.55,0,.55,.94],pitches=[-.91,-.45,0,.45,.91]
+function previewPose(index,column,row){
+ const m=createRig(index)
+ for(const segment of [m.lumbar,m.chest,m.head,m.hair]){
+  segment.x=banks[column]
+  segment.y=pitches[row]
+ }
+ chooseDrawing(m,1)
+ m.cell=selectHead(index,m.head.x,m.head.y)
+ return m
+}
+function drawPoseAtlas(demo){
+ const {index,c,p,level}=demo
+ const rig=demo.study||demo.rig
+ if(!demo.atlas||demo.atlas.level!==level){
+  const g=partCanvas(570)
+  const health={...p,hurt:0,alarm:0}
+  for(let row=0;row<5;row++)for(let col=0;col<5;col++){
+   const frame=previewPose(index,col,row)
+   g.save()
+   g.translate(col*114-6,row*114-5)
+   renderPortrait(g,index,health,frame)
+   drawCockpitDamage(g,health,frame,level)
+   g.strokeStyle='#070c1d';g.lineWidth=3;g.strokeRect(7.5,6.5,111,111)
+   g.restore()
+  }
+  demo.atlas={image:g.canvas,level}
+ }
+ c.drawImage(demo.atlas.image,0,0)
+ const nearest=(list,value)=>list.reduce((k,x,i)=>Math.abs(x-value)<Math.abs(list[k]-value)?i:k,0)
+ const column=nearest(banks,rig.chest.x),row=nearest(pitches,rig.chest.y)
+ c.strokeStyle=colors[index];c.lineWidth=6
+ c.strokeRect(column*114+3,row*114+3,108,108)
+}
+// A light construction grid and leaders show the actual cutouts used by
+// the cockpit renderer. No full portrait or backdrop is sampled here.
+function drawPartsView(demo){
+ const {index,c}=demo,kit=buildKit(index)
+ c.fillStyle='#090e25';c.fillRect(0,0,342,342)
+ c.fillStyle='#16203c'
+ for(let n=11;n<342;n+=20){c.fillRect(n,0,1,342);c.fillRect(0,n,342,1)}
+ c.save()
+ c.translate(171,0);c.scale(2,2)
+ c.strokeStyle='#516084';c.lineWidth=.75
+ c.setLineDash([2,2])
+ c.beginPath()
+ c.moveTo(0,31);c.lineTo(0,157)
+ for(const side of [-1,1]){
+  c.moveTo(0,76);c.lineTo(side*48,76);c.lineTo(side*62,111);c.lineTo(side*65,155)
+ }
+ c.stroke()
+ placePart(c,kit.heads[restCell],0,28,0,54,25)
+ placePart(c,kit.nape,-52,29,0,55,43)
+ if(kit.braid){
+  placePart(c,kit.braid,48,25,0,79,52)
+  placePart(c,kit.tail,70,29,0,83,81)
+ }
+ const vest=kit.vests[0]
+ placePart(c,vest.image,0,78,0,54,67)
+ for(const [side,art] of vest.layers.entries())placePart(c,art,side?3:-3,85,0,54,67)
+ placePart(c,kit.waist,0,125,0,55,81)
+ placePart(c,kit.hem,0,153,0,54,103)
+ for(const [i,arm] of kit.arms.entries()){
+  const dir=2*i-1,[x,y,ex,ey,wx,wy]=arm.points
+  placePart(c,arm.arm,dir*48,72,0,x,y)
+  placePart(c,arm.guard,dir*34,116,0,11,11)
+  placePart(c,arm.sleeve,dir*61,112,0,ex,ey)
+  placePart(c,arm.palm,dir*65,149,0,wx,wy)
+ }
+ c.restore()
+}
+function updatePreviewLabel(demo){
+ const label=demo.view==='atlas'?'25 poses. Toca una para ampliarla':demo.view==='parts'?'Piezas del traje y la piloto':'Casco '+demo.p.hp+' %'
+ demo.canvas.setAttribute('aria-label',crew[demo.index].name+' · '+label)
+ panel.querySelector('.flightDeck small').textContent=demo.view==='atlas'?'Toca una pose':'Arrastra la nave'
+}
+function previewView(view){
  const demo=crewPreview
- demo.sheet=!demo.sheet
- if(demo.sheet&&demo.guides){demo.guides=false;panel.querySelector('#guides').setAttribute('aria-pressed','false')}
- const z=demo.sheet?1:3
- demo.c.setTransform(z,0,0,z,-6*z,-5*z)
- const button=panel.querySelector('#toggleSheet')
- button.textContent=demo.sheet?'Animación':'Ver poses'
- button.setAttribute('aria-pressed',String(demo.sheet))
+ demo.view=view
+ if(view!=='motion'&&demo.guides){
+  demo.guides=false
+  panel.querySelector('#guides').setAttribute('aria-pressed','false')
+ }
+ const size=view==='atlas'?570:342
+ if(demo.canvas.width!==size)demo.canvas.width=demo.canvas.height=size
+ if(view==='motion')demo.c.setTransform(3,0,0,3,-18,-15)
+ else demo.c.setTransform(1,0,0,1,0,0)
+ demo.c.imageSmoothingEnabled=false
+ for(const [id,name,title] of [['toggleSheet','atlas','Ver poses'],['parts','parts','Ver piezas']]){
+  const button=panel.querySelector('#'+id)
+  button.textContent=view===name?'Animación':title
+  button.setAttribute('aria-pressed',String(view===name))
+ }
+ demo.canvas.className='crewSprite'+(view==='atlas'?' atlas':'')
+ updatePreviewLabel(demo)
+}
+function togglePoseSheet(){
+ previewView(crewPreview.view==='atlas'?'motion':'atlas')
 }
 function setPreviewDrive(value){
  const demo=crewPreview
+ if(demo.view!=='motion')previewView('motion')
+ if(demo.study)panel.querySelector('#freeze').click()
  const replay=demo.drive===value&&value<5&&value!==3
  demo.returning=value>=0&&value!==3&&(Math.abs(demo.rig.x-240)>190||Math.abs(demo.rig.y-464)>255)
  demo.drive=value
@@ -142,21 +235,25 @@ function setPreviewDamage(level){
  demo.p.hp=[100,75,50,20][level]
  demo.p.alarm=demo.p.hurt=0
  highlightPreview('.damageTabs',level)
- demo.canvas.setAttribute('aria-label',crew[demo.index].name+' · Casco '+demo.p.hp+' %')
+ updatePreviewLabel(demo)
 }
 function previewToggle(id,setting){
  const button=panel.querySelector('#'+id),demo=crewPreview
  function sync(){
   button.setAttribute('aria-pressed',String(demo[setting]))
   if(setting==='paused')button.textContent=demo.paused?'Reanudar':'Pausa'
-  if(setting==='guides'&&demo.guides&&demo.sheet)togglePoseSheet()
+  if(setting==='paused'&&!demo.paused){
+   demo.study=null
+   if(demo.view==='parts')previewView('motion')
+  }
+  if(setting==='guides'&&demo.guides&&demo.view!=='motion')previewView('motion')
  }
  sync()
  button.onclick=()=>{demo[setting]=!demo[setting];sync()}
 }
 function showCrew(index=hull){
  const person=crew[index],drive=crewPreview?.drive>=0?crewPreview.drive:5,level=crewPreview?.level??0
- const sheet=crewPreview?.sheet??false,speed=crewPreview?.speed??1
+ const view=crewPreview?.view??'motion',speed=crewPreview?.speed??1
  const tabs=(items,selected)=>items.map((name,i)=>
   '<button aria-pressed="'+(i===selected)+'">'+name+'</button>').join('')
  const speedLabel=n=>String(n).replace('.',',')+'×'
@@ -166,7 +263,7 @@ function showCrew(index=hull){
   '<div class="flightDeck"><canvas width="342" height="342" class="crewSprite" role="img"></canvas>'+
   '<aside><canvas width="112" height="112" id="demoShip" aria-label="Arrastra la nave para probar maniobras"></canvas><small>Arrastra la nave</small>'+
   '<button id="gentle" title="Suavizar la aceleración de las maniobras">Giro suave</button>'+
-  '<button id="guides">Articulaciones</button><button id="freeze">Pausa</button></aside></div>'+
+  '<button id="guides">Articulaciones</button><button id="parts" aria-pressed="false">Ver piezas</button><button id="freeze">Pausa</button></aside></div>'+
   '<nav aria-label="Movimiento" class="driveTabs">'+tabs(previewLabels,drive)+'</nav>'+
   '<div class="damageCaption">Daño del casco</div>'+
   '<nav aria-label="Daño del casco" class="damageTabs">'+tabs(damageLabels,level)+'</nav>'+
@@ -180,7 +277,7 @@ function showCrew(index=hull){
  const rig=createRig(index),p={max:100,hp:100,alarm:0,hurt:0,shield:0}
  rig.y=464
  const radar=panel.querySelector('#demoShip')
- const demo=crewPreview={index,drive,canvas,c,rig,p,timer:0,release:0,segment:0,sheet:false,speed,
+ const demo=crewPreview={index,drive,canvas,c,rig,p,timer:0,release:0,segment:0,view,speed,
   radar,pen:radar.getContext('2d'),gentle:crewPreview?.gentle??false,guides:crewPreview?.guides??false,
   paused:false,shield:crewPreview?.shield??false,pointer:null,dx:0,dy:0,trail:[],lastDot:0}
  const rate=panel.querySelector('#demoSpeed')
@@ -190,13 +287,23 @@ function showCrew(index=hull){
   rate.setAttribute('aria-label','Velocidad de animación '+rate.textContent)
  }
  panel.querySelector('#toggleSheet').onclick=togglePoseSheet
- if(sheet)togglePoseSheet()
+ panel.querySelector('#parts').onclick=()=>previewView(demo.view==='parts'?'motion':'parts')
+ previewView(view)
+ canvas.onclick=e=>{
+  if(demo.view!=='atlas')return
+  const rect=canvas.getBoundingClientRect()
+  const axis=t=>Math.max(0,Math.min(4,Math.floor(t*5)))
+  p.alarm=p.hurt=0
+  demo.study=previewPose(index,axis((e.clientX-rect.left)/rect.width),axis((e.clientY-rect.top)/rect.height))
+  previewView('motion')
+  if(!demo.paused)panel.querySelector('#freeze').click()
+ }
  setPreviewDamage(level)
  previewToggle('gentle','gentle')
  previewToggle('guides','guides')
  previewToggle('freeze','paused')
  previewToggle('testShield','shield')
- const resume=()=>{if(demo.paused)panel.querySelector('#freeze').click()}
+ const resume=()=>{if(demo.view!=='motion')previewView('motion');if(demo.paused)panel.querySelector('#freeze').click()}
  radar.onpointerdown=e=>{
   if(demo.pointer&&!demo.pointer.done)return
   resume()
@@ -296,10 +403,9 @@ function drawFlightDeck(demo){
  drawCraft(g,shipCatalog[index][picked[index]],x,y,[25,21,30][index],rig.bank,rig.pitch,rig.elapsed)
 }
 function drawRigGuide(c,rig){
- const points=poseJoints(rig),breath=breathFrame(rig),arms=elbows(points,joints[rig.pilot][2])
- const [x,y,,cx,cy,,lx,ly,rx,ry,wx,wy]=points
- c.save();c.translate(6,5)
- const eye=[x,y-breath.chin],sternum=[cx,cy-breath.chest]
+ const pose=getSegments(rig.pilot,rig,breathFrame(rig,rig.pilot))
+ const [left,right]=pose.arms
+ c.save();c.translate(9,11)
  const line=chain=>{
   c.beginPath()
   for(const [u,v] of chain)c.lineTo(u,v)
@@ -307,32 +413,22 @@ function drawRigGuide(c,rig){
   c.strokeStyle='#78fff1';c.lineWidth=.75;c.stroke()
   for(const [u,v] of chain){c.fillStyle='#10152d';c.fillRect(u-1.6,v-1.6,3.2,3.2);c.fillStyle='#ffe565';c.fillRect(u-1,v-1,2,2)}
  }
- line([[57,105],[57+wx,95+wy-breath.belt],sternum,eye])
- line([[19,108],[arms[0].x,arms[0].y-breath.chest],[lx,ly-breath.chest],sternum,
-  [rx,ry-breath.chest],[arms[1].x,arms[1].y-breath.chest],[95,108]])
+ line([pose.waist,pose.torso,pose.collar,pose.head])
+ line([left.lower,left.elbow,left.upper,pose.collar,right.upper,right.elbow,right.lower])
  c.restore()
 }
 function animateCrew(dt){
  if(!crewPreview||!avatars.naturalWidth)return
- const {index,c,rig,p,sheet,paused,speed}=crewPreview
+ const {index,c,p,view,paused,speed}=crewPreview
+ const rig=crewPreview.study||crewPreview.rig
  if(!paused&&dt>0)sampleManeuver(crewPreview,dt*speed)
  drawFlightDeck(crewPreview)
- const damage=damageTier(p.hp,p.max)
- if(!sheet){
+ if(view!=='motion'&&!poseSheets[index].naturalWidth)return
+ if(view==='atlas')drawPoseAtlas(crewPreview)
+ else if(view==='parts')drawPartsView(crewPreview)
+ else{
   renderPortrait(c,index,p,rig)
-  drawCockpitDamage(c,p,rig,damage)
+  drawCockpitDamage(c,p,rig,damageTier(p.hp,p.max))
   if(crewPreview.guides)drawRigGuide(c,rig)
- }else{
-  const active=shownCell(rig)
-  for(let cell=0;cell<9;cell++){
-   c.save()
-   c.translate(cell%3*114,Math.floor(cell/3)*114)
-   renderPortrait(c,index,p,rig,cell)
-   drawCockpitDamage(c,p,rig,damage)
-   c.strokeStyle=cell===active?colors[index]:'#090e23'
-   c.lineWidth=cell===active?4:2
-   c.strokeRect(8,7,110,110)
-   c.restore()
-  }
  }
 }

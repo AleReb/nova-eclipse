@@ -1,5 +1,5 @@
 const fs=require('node:fs'),assert=require('node:assert/strict')
-const rig=new Function('Image',fs.readFileSync('dist/pilot.js','utf8')+';return {createRig,advanceRig,shownCell,strikeRig}')(class{})
+const rig=new Function('Image',fs.readFileSync('dist/pilot.js','utf8')+';return {createRig,advanceRig,strikeRig}')(class{})
 for(const pilot of [0,1,2]){
  for(const hz of [30,60,120,240]){
   const dt=1/hz,m=rig.createRig(pilot)

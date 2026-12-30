@@ -1,9 +1,48 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
-const api=new Function('Image',fs.readFileSync('dist/pilot.js','utf8')+
- ';return {createRig,advanceRig,poseJoints,posePair,strikeRig,breathFrame,jointMap,joints}')(class{})
+const api=new Function('Image',['pilot','parts','plans'].map(name=>fs.readFileSync('dist/'+name+'.js','utf8')).join('\n')+
+ ';return {createRig,advanceRig,poseJoints,strikeRig,breathFrame,getSegments,rotatePoint,flightKits,features,previewPose,panelPose,flightCels}')(class{})
+function checkParts(pilot,m){
+ const pose=api.getSegments(pilot,m,api.breathFrame(m,pilot))
+ const spec=api.flightKits[pilot]
+ const [lx,ly,rx,ry]=api.features[pilot][m.cell]
+ const eyeAngle=pose.head[2]-Math.atan2(ry-ly,rx-lx)
+ const eye=(x,y)=>api.rotatePoint(x,y,(lx+rx)/2,(ly+ry)/2,...pose.head.slice(0,2),eyeAngle)
+ const distance=([x,y],[u,v])=>Math.hypot(x-u,y-v)
+ assert(Math.abs(distance(eye(lx,ly),eye(rx,ry))-Math.hypot(rx-lx,ry-ly))<1e-9)
+ assert.equal(pose.waist[0],spec.mirror)
+ assert(m.vest===-1||m.vest===0||m.vest===1)
+ assert(Math.abs(distance(pose.collar,pose.torso)-distance(spec.neck,pose.torso.slice(3)))<1e-8)
+ const transform=([x,y,angle,px,py],u,v)=>api.rotatePoint(u,v,px,py,x,y,angle)
+ for(const support of m.supports){
+  const panel=api.panelPose(pose,{anchor:[55,78]},api.breathFrame(m,pilot),support)
+  assert(distance(panel,pose.torso)<2.4)
+  assert.equal(panel[2],pose.torso[2])
+  assert(Math.abs(distance(transform(panel,42,63),transform(panel,54,79))-20)<1e-8)
+ }
+ const [ax,ay]=transform(pose.waist,55,spec.waist[1]-13)
+ const [bx,by]=transform(pose.torso,pose.torso[3],pose.torso[4]+2)
+ assert(ay<=by+1,'Waist insert too short')
+ assert(Math.abs(ax-bx)<9,'Zipper separated')
+ for(const [side,arm] of pose.arms.entries()){
+  const [sx,sy,ex,ey,wx,wy]=spec.hinge.map((n,i)=>side&&!(i%2)?2*spec.mirror-n:n)
+  for(const part of [arm.upper,arm.lower,arm.guard,pose.head,pose.nape])assert(part.every(Number.isFinite))
+  assert.deepEqual(transform(arm.lower,wx,wy),[wx,wy])
+  const upperEnd=transform(arm.upper,ex,ey),lowerEnd=transform(arm.lower,ex,ey)
+  assert(Math.abs(distance(upperEnd,arm.upper)-Math.hypot(ex-sx,ey-sy))<1e-8)
+  assert(Math.abs(distance(lowerEnd,arm.lower)-Math.hypot(ex-wx,ey-wy))<1e-8)
+  assert(distance(upperEnd,lowerEnd)<22,'Exposed elbow')
+ }
+}
 const intact={hp:100,max:100},critical={hp:20,max:100}
 for(const [pilot,speed] of [330,390,260].entries()){
+ const poses=new Set()
+ for(let row=0;row<5;row++)for(let col=0;col<5;col++){
+  const m=api.previewPose(pilot,col,row)
+  checkParts(pilot,m)
+  poses.add(JSON.stringify(api.poseJoints(m)))
+ }
+ assert.equal(poses.size,25)
  const peaks=[]
  for(const hz of [30,60,120,240]){
   const m=api.createRig(pilot),dt=1/hz
@@ -13,23 +52,22 @@ for(const [pilot,speed] of [330,390,260].entries()){
    const result=[]
    for(let i=0;i<Math.round(hz*seconds);i++){
     const amount=ramp?Math.min(1,(i+1)*dt/ramp):1
+    const previousCell=m.cell
     api.advanceRig(m,m.x+amount*x*speed*dt,m.y+amount*y*speed*dt,dt,p)
+    if(previousCell!==m.cell){
+     assert(Object.values(api.flightCels).some(path=>{
+      const sequence=[2,...path]
+      return sequence.includes(m.cell)&&sequence.includes(previousCell)&&
+       Math.abs(sequence.indexOf(m.cell)-sequence.indexOf(previousCell))===1
+     }),'Skipped an intermediate head drawing')
+    }
     const joints=api.poseJoints(m)
     assert(joints.every(Number.isFinite))
     const jump=Math.hypot(joints[0]-prev[0],joints[1]-prev[1])
     assert(jump<190*dt+.1,'Eye line jump: '+jump)
     prev=joints
     result.push(joints.map((v,k)=>v-base[k]))
-    if(hz===60&&i%4===0){
-     const pair=api.posePair(m)
-     for(const cell of new Set([pair.a,pair.b])){
-      const map=api.jointMap(pilot,cell,joints)
-      const eye=Math.round(joints[1])*114+Math.round(joints[0])
-      const [ex,ey]=api.joints[pilot][cell]
-      assert(Math.hypot(map[eye]%114-ex,Math.floor(map[eye]/114)-ey)<2)
-      for(let j=104*114;j<map.length;j++)assert.equal(map[j],j)
-     }
-    }
+    checkParts(pilot,m)
    }
    return result
   }
@@ -78,6 +116,7 @@ for(const [pilot,speed] of [330,390,260].entries()){
    const dx=i%2?360:-360
    api.advanceRig(m,m.x+dx*dt,m.y-dx*dt,dt)
    assert(api.poseJoints(m).every(Number.isFinite))
+   checkParts(pilot,m)
   }
   api.advanceRig(m,m.x,m.y,0)
   for(let i=0;i<hz*2;i++)api.advanceRig(m,m.x,m.y,dt)
