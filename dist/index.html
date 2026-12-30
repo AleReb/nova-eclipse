@@ -15,7 +15,7 @@ section:not(.home){background:#070921ed}section.home{padding-top:10cqw}button sp
 .home button+button{display:flex;align-items:center;padding:0;gap:4cqw}.home .face{width:15cqw;height:12cqw}
 #sound{position:absolute;top:8%;right:3%;width:12%;background:#27344d;color:#96ffec;font-size:3.3cqw;padding:1.6cqw 0;box-shadow:none}
 #pause{width:12%;top:2.5%;font-size:4cqw}
-main:after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(transparent 0 3px,#02061717 3px 4px)}
+section.home:after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(transparent 0 3px,#02061717 3px 4px)}
 h1{font-weight:1000;transform:skewX(-5deg);color:#fff1cb;text-shadow:0 .5cqw #fe8051,0 1.1cqw #ae2933,0 1.6cqw #411236}
 strong{color:#ff7757;text-shadow:0 .6cqw #be294c,0 1.1cqw #350e28}
 .home button:first-of-type{background:#ff704d;box-shadow:0 .8cqw #91213c;color:#160f21;font-style:italic}
@@ -23,7 +23,7 @@ strong{color:#ff7757;text-shadow:0 .6cqw #be294c,0 1.1cqw #350e28}
 #sound,#pause{border:1px solid #45718c;color:#b0f8ff;background:#121934}
 </style>
 <main><canvas width=480 height=800></canvas><button id=pause hidden aria-label="Pausa">Ⅱ</button><button id="sound" hidden aria-label="Activar o silenciar audio">♫</button><section></section></main>
-<script src="rig.js"></script><script>
+<script src="title.js"></script><script src="pilot.js"></script><script>
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),panel=document.querySelector('section'),pauseButton=document.querySelector('#pause'),random=Math.random,pi=Math.PI
 let mode='home',player,enemies,shots,threats,particles=[],stage,score,time,spawn,fire,clock=0,best=0,drag,keys={},last=0
 try{best=+localStorage.novaBest||0}catch{}
@@ -83,7 +83,7 @@ function menu(state,html,buttons){
 }
 function play(){audioButton.hidden=false;startSound();mode='play';panel.hidden=true;pauseButton.hidden=false}
 const avatars=new Image()
-avatars.src='cels.png'
+avatars.src='cockpit.png'
 let lap=1,kills=0,drops=[],wave,nextDrop,duration,notice='',noticeTime=0,dropIndex=0
 const items=[['R','RÁFAGA','#ffcf60'],['✦','NOVA','#c997ff'],['S','ESCUDO','#59deff'],['+','REPARACIÓN','#64ffad']]
 let motion
@@ -406,7 +406,6 @@ function frame(now){
  ship(240,384+Math.sin(clock*2)*7,3.6)
  }else{
  landscape()
- speedLines(ctx,time,Math.max(motion.turn,motion.flash,Math.hypot(motion.bank,motion.pitch)*.46),motion.bank,colors[hull])
  for(let d of drops){
  let [symbol,,color]=items[d.i]
  disk(d.x,d.y,17+Math.sin(clock*6)*2,color);disk(d.x,d.y,14,'#0b1332')
@@ -431,9 +430,6 @@ function frame(now){
  let p=player,row=p.hurt>0?2:p.alarm>0?1:0
  let tint=['#69fbe5','#ffcf60','#ff586c'][row]
  rect(0,0,480,125,'#080d20')
- traces(ctx,125,0,355,125,time,colors[hull])
- rect(128,12,275,102,'#080d20b8')
- for(let i=0;i<6;i++)rect(135+i*13,3,10,3,i<3?'#ff6352':'#ffaf52')
  rect(4,3,118,118,tint)
  if(avatars.naturalWidth)renderPortrait(ctx,avatars,hull,row,motion,time)
  label(pilots[hull].toUpperCase(),136,31,22,tint)

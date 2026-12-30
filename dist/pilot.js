@@ -1,0 +1,192 @@
+// Pilot coordinates in a 128-unit cockpit. Positive Y is down.
+// Each key is [time, rib displacement, secondary displacement, roll].
+const brakeKeys=[
+ [0,0,0,0],[.045,.86,-.55,.7],[.09,1,-1,1],
+ [.16,-.28,.86,-.22],[.25,.1,-.42,.1],[.35,0,.14,0],[.46,0,0,0]
+]
+const hitKeys=[
+ [0,.8,-.5,.6],[.03,1,-1,1],[.085,1,-1,1],
+ [.14,-.4,.95,-.52],[.235,.17,-.58,.18],[.32,-.09,.27,-.06],[.45,0,0,0]
+]
+function keyPose(keys,t){
+ for(let i=1;i<keys.length;i++){
+  const a=keys[i-1],b=keys[i]
+  if(t>b[0])continue
+  const u=(t-a[0])/(b[0]-a[0]),f=u*u*(3-2*u)
+  return [1,2,3].map(k=>a[k]+(b[k]-a[k])*f)
+ }
+ return [0,0,0]
+}
+function createRig(){
+ return {x:240,y:660,vx:0,vy:0,bank:0,pitch:0,headingX:0,headingY:0,
+  age:1,hitAge:1,ix:0,iy:0,fx:0,fy:0,elapsed:0,previousX:0,previousY:0}
+}
+function strikeRig(m,source,p){
+ const x=source.vx??(p.x-source.x),y=source.vy??(p.y-source.y)
+ const mag=Math.hypot(x,y)
+ const scale=p.shield?.34:1
+ m.ix=mag?scale*x/mag:0
+ m.iy=mag?scale*y/mag:scale
+ m.hitAge=0
+ m.age=1
+}
+function advanceRig(m,x,y,dt){
+ if(dt<=0)return
+ m.age+=dt;m.elapsed+=dt;m.hitAge+=dt
+ const blend=1-Math.exp(-dt/.032)
+ const clamp=v=>Math.max(-760,Math.min(760,v))
+ m.vx+=blend*(clamp((x-m.x)/dt)-m.vx)
+ m.vy+=blend*(clamp((y-m.y)/dt)-m.vy)
+ m.x=x;m.y=y
+ const speed=Math.hypot(m.vx,m.vy)
+ const f=Math.tanh(speed/225)/Math.max(speed,1)
+ const tx=m.vx*f,ty=m.vy*f
+ // Schmitt trigger keeps intermittent touch samples from retriggering a turn.
+ const sign=(n,last)=>Math.abs(n)>.52?Math.sign(n):Math.abs(n)<.18?0:last
+ const hx=sign(tx,m.headingX),hy=sign(ty,m.headingY)
+ if(hx!==m.headingX||hy!==m.headingY){
+  const dx=hx-m.headingX,dy=hy-m.headingY
+  const norm=Math.hypot(dx,dy)
+  const factor=norm>1.5?1:.67
+  m.fx=factor*dx/norm;m.fy=factor*dy/norm
+  m.headingX=hx;m.headingY=hy
+  m.age=0
+ }
+ const weight=1-Math.exp(-dt/.043)
+ m.bank+=weight*(tx-m.bank);m.pitch+=weight*(ty-m.pitch)
+}
+function pilotPose(m){
+ const [press,trail,twist]=keyPose(brakeKeys,m.age)
+ const [impact,after,roll]=keyPose(hitKeys,m.hitAge)
+ const [,,late]=keyPose(brakeKeys,Math.max(0,m.age-.032))
+ const breath=Math.sin(m.elapsed*2.9)
+ const x=4.6*m.bank+1.75*press*m.fx+4.4*impact*m.ix
+ const y=3.1*m.pitch+1.8*press*m.fy+3.8*impact*m.iy
+ const strike=Math.hypot(m.ix,m.iy)
+ const move= Math.hypot(m.fx,m.fy)
+ const lift=3.45*trail*(.8*m.fy+.82*Math.abs(m.fx))+3.6*after*strike
+ const sway=2.9*trail*m.fx+2.6*after*m.ix
+ const tilt=.069*m.bank+.03*twist*m.fx+.06*roll*m.ix
+ return {
+  x,y,tilt,breath,move,
+  yaw:.093*m.bank+.023*press*m.fx, nod:.074*m.pitch+.06*impact*m.iy,
+  headX:-1.25*late*m.fx-1.6*impact*m.ix,headY:-late*m.fy-1.7*impact*m.iy,
+  left:lift+1.4*twist*m.fx+.65*breath,right:lift-1.4*twist*m.fx+.65*breath,
+  sway
+ }
+}
+
+// Build a continuous relief mesh. Bind the seat and instrument panel to the
+// camera, the collar to the rib cage and the lower harness to the pelvis.
+const grid=40, stride=grid+1
+const cockpitMeshes=[]
+function smooth(lo,hi,x){
+ const t=Math.max(0,Math.min(1,(x-lo)/(hi-lo)))
+ return t*t*(3-2*t)
+}
+function buildMesh(pilot){
+ const nodes=[]
+ for(let j=0;j<=grid;j++)for(let i=0;i<=grid;i++){
+  const x=128*i/grid-64,y=128*j/grid
+  const dome=(cx,cy,w,h)=>1-smooth(0,1,Math.hypot((x-cx)/w,(y-cy)/h))
+  const head=(1-smooth(43,60,y))*(1-smooth(20,37,Math.abs(x)))
+  const jaw=dome(0,32,30,34)
+  const chestY=[78,78,77][pilot]
+  const l=dome(-11,chestY,22,23),r=dome(11,chestY,22,23)
+  const shoulders=smooth(39,58,y)*(1-smooth(92,114,y))
+  const width=22+13*shoulders
+  const falloff=smooth(0,14,y)*(1-smooth(97,123,y))*(1-smooth(width,width+16,Math.abs(x)))
+  const sternum=dome(0,68,42,48)
+  const depth=13*jaw+7*sternum+13*(l+r)+3*shoulders
+  nodes.push({x,y,head,l,r,falloff,depth,sternum,shoulders})
+ }
+ return nodes
+}
+function projectMesh(nodes,p,coords){
+ const ca=Math.cos(p.tilt),sa=Math.sin(p.tilt)
+ const cb=Math.cos(p.yaw),sb=Math.sin(p.yaw)
+ const cc=Math.cos(p.nod),sc=Math.sin(p.nod)
+ for(let i=0;i<nodes.length;i++){
+  const n=nodes[i],w=n.falloff,x=n.x,y=n.y-62
+  const cup=n.l+n.r
+  const dy=n.l*p.left+n.r*p.right
+  const dx=cup*p.sway
+  // Rest coordinates use the same camera as the deformed pose.
+  const z=n.depth,base=1-z/225
+  const u=x*base+dx,v=y*base+dy
+  const depth=z+(.8*p.breath*n.sternum-.14*dy)
+  const ux=u*cb+depth*sb,uz=depth*cb-u*sb
+  const vy=v*cc-uz*sc,vz=uz*cc+v*sc
+  const zoom=225/(225-vz)
+  const px=(ux*ca-vy*sa+p.x+n.head*p.headX)*zoom
+  const py=(ux*sa+vy*ca+p.y+n.head*p.headY-p.breath*(.5+n.sternum*.55))*zoom
+  coords[2*i]=x+64+w*(px-x)
+  coords[2*i+1]=y+62+w*(py-y)
+ }
+}
+
+// Small software rasterizer for the 114 px dashboard, including phones without WebGL.
+let cockpitSurface,cockpitFrame,lastSample=-1,lastCell=-1,lastRig
+const pilotTextures=new Map()
+const vertices=new Float32Array(stride*stride*2)
+function paintMesh(src,out,xy){
+ const side=128,step=side/grid
+ function triangle(ia,ib,ic,u,v,s){
+  const ax=xy[ia],ay=xy[ia+1],bx=xy[ib],by=xy[ib+1],cx=xy[ic],cy=xy[ic+1]
+  const det=(bx-ax)*(cy-ay)-(cx-ax)*(by-ay)
+  if(det<.00001)return
+  const dudx=(cy-ay)/det,dudy=(ax-cx)/det,dvdx=(ay-by)/det,dvdy=(bx-ax)/det
+  const left=Math.max(0,Math.floor(Math.min(ax,bx,cx)))
+  const right=Math.min(side,Math.ceil(Math.max(ax,bx,cx)))
+  const top=Math.max(0,Math.floor(Math.min(ay,by,cy)))
+  const bottom=Math.min(side,Math.ceil(Math.max(ay,by,cy)))
+  for(let y=top;y<bottom;y++){
+   let f=(left+.5-ax)*dudx+(y+.5-ay)*dudy
+   let g=(left+.5-ax)*dvdx+(y+.5-ay)*dvdy
+   for(let x=left;x<right;x++,f+=dudx,g+=dvdx){
+    if(f<-.00001||g<-.00001||f+g>1.00001)continue
+    const tx=Math.min(254.999,Math.max(0,2*(u+s*f)-.5))
+    const ty=Math.min(254.999,Math.max(0,2*(v+s*g)-.5))
+    const k=((ty|0)*256+(tx|0))*4, fx=tx-(tx|0),fy=ty-(ty|0)
+    const off=4*(side*y+x)
+    for(let c=0;c<3;c++){
+     const a=k+c,b=a+1024
+     out[off+c]=(1-fy)*((1-fx)*src[a]+fx*src[a+4])+fy*((1-fx)*src[b]+fx*src[b+4])
+    }
+    out[off+3]=255
+   }
+  }
+ }
+ for(let j=0;j<grid;j++)for(let i=0;i<grid;i++){
+  const k=2*(j*stride+i),q=k+stride*2
+  triangle(k,k+2,q,i*step,j*step,step)
+  triangle(q+2,q,k+2,(i+1)*step,(j+1)*step,-step)
+ }
+}
+function renderPortrait(ctx,image,column,row,m,time){
+ const key=3*row+column
+ if(!cockpitSurface){
+  const small=document.createElement('canvas')
+  small.width=small.height=128
+  cockpitSurface=small.getContext('2d')
+  cockpitFrame=cockpitSurface.createImageData(128,128)
+ }
+ if(!pilotTextures.has(key)){
+  const tile=document.createElement('canvas')
+  tile.width=tile.height=256
+  const brush=tile.getContext('2d',{willReadFrequently:true})
+  const w=image.naturalWidth/3,h=image.naturalHeight/3
+  brush.drawImage(image,w*column+2,h*row+2,w-4,h-4,0,0,256,256)
+  pilotTextures.set(key,brush.getImageData(0,0,256,256).data)
+ }
+ const action=m.hitAge<.46||m.age<.48||Math.abs(m.bank)+Math.abs(m.pitch)>.1
+ const sample=Math.floor(m.elapsed*(action?30:15))
+ if(lastRig!==m||key!==lastCell||sample!==lastSample){
+  if(!cockpitMeshes[column])cockpitMeshes[column]=buildMesh(column)
+  projectMesh(cockpitMeshes[column],pilotPose(m),vertices)
+  paintMesh(pilotTextures.get(key),cockpitFrame.data,vertices)
+  cockpitSurface.putImageData(cockpitFrame,0,0)
+  lastSample=sample;lastCell=key;lastRig=m
+ }
+ ctx.drawImage(cockpitSurface.canvas,6,5,114,114)
+}
