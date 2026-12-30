@@ -1,0 +1,67 @@
+<!doctype html>
+<!-- Serve the repository root over HTTP and open tools/test-portraits.html.
+     The harness is excluded from the deployed game. -->
+<meta charset="utf-8">
+<base href="../dist/">
+<title>Cabin silhouette regression</title>
+<script src="pilot.js"></script>
+<script src="parts.js"></script>
+<pre>Checking the cockpit sprites…</pre>
+<script>
+const size=114,area=size*size
+const visited=new Uint8Array(area),queue=new Int32Array(area)
+const sequence=[
+ [1,0,25],[-1,0,36],[0,0,32],[0,1,27],[0,-1,40],[0,0,34],
+ [-1,-1,22],[1,1,38],[0,0,28],[0,0,40],[-1,1,18],[1,-1,18],[0,0,38]
+]
+// Count opaque pixels outside the largest 8-connected component.
+// Diagonal ink strokes count as attached. Do not wrap at the row edge.
+function countLoose(data){
+ visited.fill(0)
+ let total=0,largest=0
+ for(let start=0;start<area;start++){
+  if(visited[start]||data[4*start+3]<90)continue
+  let count=1
+  queue[0]=start;visited[start]=1
+  for(let p=0;p<count;p++){
+   const k=queue[p],x=k%size
+   for(let dy=-size;dy<=size;dy+=size){
+    for(let dx=x===0?0:-1;dx<=(x===size-1?0:1);dx++){
+     const j=k+dx+dy
+     if(j<0||j>=area||visited[j]||data[j*4+3]<90)continue
+     queue[count++]=j;visited[j]=1
+    }
+   }
+  }
+  largest=Math.max(largest,count)
+  total+=count
+ }
+ if(largest<1500)throw new Error('Portrait missing or truncated')
+ return total-largest
+}
+async function checkPortraits(){
+ await Promise.all(poseSheets.map(image=>image.decode()))
+ const canvas=document.createElement('canvas')
+ canvas.height=canvas.width=size
+ const g=canvas.getContext('2d',{willReadFrequently:true})
+ const results=[]
+ for(const [index,speed] of [330,390,260].entries()){
+  const rig=createRig(index),failures=[]
+  let frame=0
+  for(const [x,y,n] of sequence){
+   for(let i=0;i<n;i++,frame++){
+    if(frame===282||frame===326)strikeRig(rig,{vx:140,vy:160},{shield:0})
+    advanceRig(rig,rig.x+x*speed/60,rig.y+y*speed/60,1/60,{hp:100,max:100})
+    g.clearRect(0,0,size,size)
+    drawPilot(g,index,rig,0,false)
+    const loose=countLoose(g.getImageData(0,0,size,size).data)
+    if(loose)failures.push({frame,cell:rig.cell,loose})
+   }
+  }
+  results.push({pilot:['Mika','Vera','Nyx'][index],frames:frame,failures})
+ }
+ document.querySelector('pre').textContent=JSON.stringify(results,null,2)
+ if(results.some(test=>test.failures.length||test.frames!==396))throw new Error('Silhouette regression')
+}
+checkPortraits().catch(error=>{document.querySelector('pre').textContent+='\n'+error.message;throw error})
+</script>

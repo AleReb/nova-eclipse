@@ -1,17 +1,17 @@
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
 const api=new Function('Image',['pilot','parts','plans'].map(name=>fs.readFileSync('dist/'+name+'.js','utf8')).join('\n')+
- ';return {createRig,advanceRig,poseJoints,strikeRig,breathFrame,getSegments,rotatePoint,flightKits,features,previewPose,panelPose,flightCels}')(class{})
+ ';return {createRig,advanceRig,poseJoints,strikeRig,breathFrame,getSegments,headView,rotatePoint,flightKits,features,previewPose,panelPose,flightCels}')(class{})
 function checkParts(pilot,m){
  const pose=api.getSegments(pilot,m,api.breathFrame(m,pilot))
  const spec=api.flightKits[pilot]
- const [lx,ly,rx,ry]=api.features[pilot][m.cell]
+ const [lx,ly,rx,ry]=api.features[pilot][api.headView(pilot,m.cell)]
  const eyeAngle=pose.head[2]-Math.atan2(ry-ly,rx-lx)
  const eye=(x,y)=>api.rotatePoint(x,y,(lx+rx)/2,(ly+ry)/2,...pose.head.slice(0,2),eyeAngle)
  const distance=([x,y],[u,v])=>Math.hypot(x-u,y-v)
  assert(Math.abs(distance(eye(lx,ly),eye(rx,ry))-Math.hypot(rx-lx,ry-ly))<1e-9)
  assert.equal(pose.waist[0],spec.mirror)
- assert(m.vest===-1||m.vest===0||m.vest===1)
+ assert(pose.neckFrame>=0&&pose.neckFrame<5)
  assert(Math.abs(distance(pose.collar,pose.torso)-distance(spec.neck,pose.torso.slice(3)))<1e-8)
  const transform=([x,y,angle,px,py],u,v)=>api.rotatePoint(u,v,px,py,x,y,angle)
  for(const support of m.supports){
@@ -111,7 +111,17 @@ for(const [pilot,speed] of [330,390,260].entries()){
   const atHit=api.poseJoints(m)
   api.strikeRig(m,{vx:0,vy:155},{shield:0})
   assert.deepEqual(api.poseJoints(m),atHit)
-  assert(m.chest.vy>30&&m.lumbar.x<0)
+  assert(m.chest.hitY>30&&m.lumbar.x<0)
+  const recovery=api.createRig(pilot)
+  api.strikeRig(recovery,{vx:0,vy:155},{shield:0})
+  const samples=[]
+  for(let i=0;i<hz;i++){
+   api.advanceRig(recovery,recovery.x,recovery.y,dt)
+   samples.push(api.poseJoints(recovery)[1]-base[1])
+  }
+  assert(samples[0]<100*dt,'Impact displaced the portrait too abruptly')
+  assert(Math.max(...samples)>5,'Impact lost its recoil')
+  assert(Math.abs(samples.at(-1))<.1&&recovery.chest.hitY<.001)
   for(let i=0;i<hz*2;i++){
    const dx=i%2?360:-360
    api.advanceRig(m,m.x+dx*dt,m.y-dx*dt,dt)

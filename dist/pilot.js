@@ -14,9 +14,9 @@ function smooth(lo,hi,x){
 // Filter the flight load separately from the stick. Switching art should
 // never kick the suspension, even at a turn or during a hit.
 const suitResponse=[
- {frequency:21,drag:14.5,travel:.94},
- {frequency:22,drag:14.5,travel:1},
- {frequency:20,drag:14,travel:.91}
+ {frequency:20.4,drag:17.6,travel:.95},
+ {frequency:21.6,drag:16.8,travel:1},
+ {frequency:19.5,drag:18.1,travel:.91}
 ]
 function createSupport(){
  return {x:0,y:0,vx:0,vy:0,frameX:0,frameY:0}
@@ -32,19 +32,20 @@ function suitImpulse(m,x,y){
  }
 }
 function advanceSupports(m,dt){
- const {frequency,drag,travel}=suitResponse[m.pilot]
+ const {frequency,drag:steadyDrag,travel}=suitResponse[m.pilot]
+ const drag=13.6+(steadyDrag-13.6)*smooth(.19,.34,m.hitAge)
  const targetX=Math.tanh(m.vx/245),targetY=Math.tanh(m.vy/245)
  const steps=Math.ceil(dt*240),h=dt/steps,follow=1-Math.exp(-h/.055)
  const [left,right]=m.supports
  for(let k=0;k<steps;k++){
   const dx=(targetX-m.loadX)*follow,dy=(targetY-m.loadY)*follow
   m.loadX+=dx;m.loadY+=dy
-  const linkX=64*(right.x-left.x),linkY=42*(right.y-left.y)
+  const linkX=110*(right.x-left.x)+5*(right.vx-left.vx),linkY=76*(right.y-left.y)+4*(right.vy-left.vy)
   for(let i=0;i<2;i++){
    const s=m.supports[i],side=2*i-1
-   const rate=frequency*(1+side*.04)
-   const pushX=-76*dx+side*15*dy
-   const pushY=-111*dy+49*Math.abs(dx)-side*43*dx
+   const rate=frequency*(1+side*.019)
+   const pushX=-72*dx+side*10*dy
+   const pushY=-102*dy+28*Math.abs(dx)-side*30*dx
    s.vx+=travel*pushX-h*(rate*rate*s.x+1.15*drag*s.vx+side*linkX)
    s.vy+=travel*pushY-h*(rate*rate*s.y+drag*s.vy+side*linkY)
    s.x+=s.vx*h;s.y+=s.vy*h
@@ -52,8 +53,8 @@ function advanceSupports(m,dt){
  }
  // Ease into the travel limits instead of reflecting velocity off a stop.
  for(const s of m.supports){
-  s.frameX=panelTravel(s.x,2)
-  s.frameY=panelTravel(s.y,4)
+  s.frameX=panelTravel(.75*s.x+.125*(left.x+right.x),2)
+  s.frameY=panelTravel(.81*s.y+.095*(left.y+right.y),4)
  }
 }
 function panelTravel(value,limit){
@@ -70,14 +71,14 @@ const flightProfiles=[
  {gain:1.12,rate:1.11,damping:.73,hair:15,swing:4.4,breath:2.58},
  {gain:1.04,rate:.92,damping:.78,hair:12,swing:3.8,breath:3.35}
 ]
-function jointState(){return {x:0,y:0,vx:0,vy:0}}
+function jointState(){return {x:0,y:0,vx:0,vy:0,hitX:0,hitY:0}}
 function createRig(pilot=0){
  return {pilot,loadX:0,loadY:0,supports:[createSupport(),createSupport()],
   x:240,y:660,vx:0,vy:0,bank:0,pitch:0,elapsed:0,hitAge:1,
-  cell:restCell,vest:-1,viewAge:1,shielded:false,
+  cell:restCell,viewAge:1,shielded:false,
   telemetry:{vx:0,vy:0,ax:0,ay:0,jx:0,jy:0},
   lumbar:jointState(),chest:jointState(),head:jointState(),hair:jointState(),
-  breathing:0,blinkClock:1.67,fatigue:0,stress:0}
+  crestLift:0,breathing:0,blinkClock:1.67,fatigue:0,stress:0}
 }
 function strikeRig(m,source,p){
  const x=source.vx??((p.x??m.x)-(source.x??m.x))
@@ -89,16 +90,25 @@ function strikeRig(m,source,p){
  const force=(m.shielded ? .30 : 1)*(.86+.21*smooth(40,300,length))
  // An impact adds momentum to the current maneuver, including on a reversal.
  for(const [part,kick] of [[m.lumbar,37],[m.chest,43],[m.head,31],[m.hair,9]]){
-  part.vx+=dx*kick*force
-  part.vy+=dy*kick*force
+  part.hitX+=dx*kick*force
+  part.hitY+=dy*kick*force
  }
  suitImpulse(m,dx,dy)
 }
 function followJoint(part,x,y,rate,damping,h){
+ // Transfer the impact through the seat over several frames. Keep any
+ // residual force so another hit can combine with the current motion.
+ const fraction=1-Math.exp(-h/.072)
+ part.vx+=part.hitX*fraction;part.vy+=part.hitY*fraction
+ part.hitX*=1-fraction;part.hitY*=1-fraction
  const drag=2*rate*damping,stiffness=rate*rate
  part.vx+=h*((x-part.x)*stiffness-drag*part.vx)
  part.vy+=h*((y-part.y)*stiffness-drag*part.vy)
- part.x+=part.vx*h;part.y+=part.vy*h
+ // Combined diagonal travel must not advance both axes at full speed
+ // when a reversal coincides with an impact.
+ const speed=Math.hypot(part.vx,part.vy)
+ const fractionOfStep=speed>5.8?5.8/speed:1
+ part.x+=part.vx*h*fractionOfStep;part.y+=part.vy*h*fractionOfStep
 }
 function advanceBody(m,vx,vy,dt,damage){
  const f=flightProfiles[m.pilot],s=m.telemetry
@@ -128,6 +138,8 @@ function advanceBody(m,vx,vy,dt,damage){
   followJoint(chest,.77*lumbar.x+.32*roll,.77*lumbar.y+.32*nod+.13*slump,21*f.rate,f.damping,h)
   followJoint(head,.76*chest.x+.16*roll,.90*chest.y+.16*nod+.16*slump,22*f.rate,.81,h)
   followJoint(hair,head.x,head.y,f.hair,.62,h)
+  const lift=smooth(.18,.96,.68*head.y+.32*hair.y)
+  m.crestLift+=Math.max(-6*h,Math.min(6*h,lift-m.crestLift))
   m.breathing+=(1+.65*m.fatigue+.28*m.stress)*h/f.breath
   m.blinkClock+=h*(1+.5*m.fatigue)
  }
@@ -264,12 +276,13 @@ const facePaint=[
 ]
 // Tiny feature sprites follow the eye line of each cel, including banked poses.
 const lids=['.dddddd..','dsssssssd','sssssssss','kkssssssk','.kkkkkkk.','..ddddd..']
-const wince=['kksssssss','sddkkksss','sssssskkk','ksssssssk','skkkkkkks','.dddddds.']
+const halfLids=['.ddddddd.','dsssssssd','skkkkkkks','kkwcciwkk','.dwciwwd.','..ddddd..']
+const wince=['.ddssssss','ssssssssd','kksssskkk','skkkkkkks','ssskkksss','.ddddddd.']
 const wide=['.kkkkkk..','kkwiwikk.','kwcikiwwk','swciicwwk','.wwccwws.','..dkkkd..']
 const mouths=[
  [],
  ['..kkk..','.kwwwk.','skrrrks','skrppks','.dkkkd.'],
- ['..kkkkk..','.kwwwwwk.','.krrrrrk.','krrrrrrrk','krrppprrk','kpppppppk','.kkkkkkk.'],
+ ['.kkkkk.','kwwwwwk','krrrrrk','krppprk','.kkkkk.'],
  ['.kkkkk.','dddddkk'],
  ['.kkkkkkk.','kwwwwwwwk','kddddwwwk','.kkkkkkk.'],
  ['.kkkkk.','kwwwwwk','krrrrrk','krppprk','.kkkkk.']
@@ -290,14 +303,14 @@ function drawFace(g,index,cell,row,blink){
    g.fillRect(3+x+u,dy+y+v+Math.round(slope*u),1,1)
   }
  }
- const shut=row===2||row===5?wince:lids
+ const shut=row===2||row===5?wince:blink===1?halfLids:lids
  if(row===2||blink||row===5)stamp(shut,lx,ly)
  if(row===2||blink)stamp(shut,rx,ry,true)
  if(row===1){
   stamp(wide,lx,ly)
   stamp(wide,rx,ry,true)
  }
- if(row)stamp(mouths[row],mx,my)
+ if(row)stamp(mouths[row],mx,my-(row===2&&cell!==restCell?1:0))
  if(row>=3){
   const x=lx-2,y=ly+4
   g.fillStyle='#2095cf';g.fillRect(3+x,dy+y,2,3)
@@ -344,12 +357,6 @@ function selectHead(index,roll,pitch,last=restCell){
  return amount>=edge+(last===peak?-.05:.025)?peak:mid
 }
 function chooseDrawing(m,dt){
- // Offset the torso and head thresholds so the full silhouette never
- // changes on a single pose boundary. Hold the ink between thresholds.
- const pitch=m.chest.y
- if(pitch<-.58)m.vest=0
- else if(pitch>.58)m.vest=1
- else if((m.vest===0&&pitch>-.4)||(m.vest===1&&pitch<.4))m.vest=-1
  m.viewAge+=dt
  let next=selectHead(m.pilot,m.head.x,m.head.y,m.cell)
  // Pass through an adjacent view even on a one-frame stick reversal.
@@ -402,7 +409,8 @@ function renderPortrait(ctx,index,p,m){
   ctx.drawImage(avatars,index*114,Math.min(row,2)*114,114,114,6,5,114,114)
   return
  }
- const blink=m.blinkClock%[4.73,3.91,5.12][index]<.105
+ const phase=m.blinkClock%[4.73,3.91,5.12][index]
+ const blink=phase<.035?1:phase<.105?2:phase<.145?1:0
  ctx.save()
  ctx.translate(6,5)
  ctx.imageSmoothingEnabled=false

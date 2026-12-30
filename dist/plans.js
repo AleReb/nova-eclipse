@@ -124,6 +124,7 @@ function previewPose(index,column,row){
   segment.x=banks[column]
   segment.y=pitches[row]
  }
+ m.crestLift=smooth(.18,.96,m.head.y)
  chooseDrawing(m,1)
  m.cell=selectHead(index,m.head.x,m.head.y)
  return m
@@ -169,20 +170,22 @@ function drawPartsView(demo){
  }
  c.stroke()
  placePart(c,kit.heads[restCell],0,28,0,54,25)
- placePart(c,kit.nape,-52,29,0,55,43)
+ placePart(c,kit.nape,-52,29,0,16,17)
+ if(kit.locks)placePart(c,kit.locks[0],56,27,0,index?77:60,26)
  if(kit.braid){
   placePart(c,kit.braid,48,25,0,79,52)
   placePart(c,kit.tail,70,29,0,83,81)
  }
- const vest=kit.vests[0]
+ const vest=kit.suit
  placePart(c,vest.image,0,78,0,54,67)
+ placePart(c,vest.collars[3],0,63,0,19,14)
  for(const [side,art] of vest.layers.entries())placePart(c,art,side?3:-3,85,0,54,67)
  placePart(c,kit.waist,0,125,0,55,81)
  placePart(c,kit.hem,0,153,0,54,103)
  for(const [i,arm] of kit.arms.entries()){
   const dir=2*i-1,[x,y,ex,ey,wx,wy]=arm.points
   placePart(c,arm.arm,dir*48,72,0,x,y)
-  placePart(c,arm.guard,dir*34,116,0,11,11)
+  placePart(c,arm.guard,dir*34,116,0,12,12)
   placePart(c,arm.sleeve,dir*61,112,0,ex,ey)
   placePart(c,arm.palm,dir*65,149,0,wx,wy)
  }

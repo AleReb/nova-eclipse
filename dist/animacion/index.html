@@ -21,7 +21,9 @@ figure:nth-child(2){color:#ffb350}figure:nth-child(3){color:#ff94e9}
 canvas{display:block;width:100%;height:auto;image-rendering:pixelated;border:1px solid currentColor}
 figcaption{font:bold italic 19px Arial;padding-top:6px}
 .bar{color:#f8d694;font:700 15px monospace;background:#101a32;padding:8px 12px;margin:12px 0}
-.bar button{padding:6px 10px}
+.bar{flex-wrap:wrap;gap:8px}.bar button{padding:6px 10px;min-height:40px}
+.controls{display:flex;gap:6px;flex-wrap:wrap}
+#counter{font:12px monospace;color:#adc7e5;margin-top:4px}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;margin:16px 0;font-size:clamp(14px,3.7vw,17px)}
 th,td{text-align:right;border-bottom:1px solid #38455f;padding:10px 4px}th:first-child,td:first-child{text-align:left}
 th{color:#ffe3b9;background:#121e37}small{font-size:15px;display:block;color:#bdcce6}
@@ -36,8 +38,8 @@ th{color:#ffe3b9;background:#121e37}small{font-size:15px;display:block;color:#bd
 <figure><canvas width="342" height="342" aria-label="Vera durante la maniobra"></canvas><figcaption>Vera</figcaption></figure>
 <figure><canvas width="342" height="342" aria-label="Nyx durante la maniobra"></canvas><figcaption>Nyx</figcaption></figure>
 </div>
-<div class="bar"><span id="status">Preparando cabinas</span><button id="pause">Pausa</button></div>
-<small>Las tres pilotos siguen la misma secuencia a media velocidad. Cada nave conserva su velocidad de juego. Los retratos usan el mismo código que la partida.</small>
+<div class="bar"><div><span id="status">Preparando cabinas</span><div id="counter"></div></div><div class="controls"><button id="pause">Pausa</button><button id="step">+1 cuadro</button><button id="impact">Impacto</button></div></div>
+<small>Las tres pilotos siguen la misma secuencia a media velocidad. Usa <strong>+1 cuadro</strong> para detenerla y avanzar 1/60 de segundo. Pulsa <strong>Impacto</strong> en cualquier maniobra para comparar la reacción en las tres cabinas.</small>
 <h2>Qué se corrigió</h2>
 <p><strong>Inercia.</strong> La simulación mide el desplazamiento de la nave en dos ejes. Filtra la aceleración y sus cambios bruscos para que el arrastre táctil no produzca sacudidas continuas. Si la nave acelera a la derecha, la piloto se desplaza inicialmente hacia la izquierda. A velocidad constante recupera la postura.</p>
 <p><strong>Frenada e inversión.</strong> Al avanzar, la espalda se apoya en el asiento. Al frenar, el torso se inclina hacia el arnés. Una inversión conserva el impulso anterior. Dos órdenes opuestas simultáneas se cancelan en ese eje. Si la nave ya se desplazaba, se ve la frenada.</p>
@@ -51,13 +53,13 @@ th{color:#ffe3b9;background:#121e37}small{font-size:15px;display:block;color:#bd
 <small>El cálculo se repite al abrir esta página, con 60 pasos por segundo y el casco intacto. La aceleración gradual tarda 0,6 segundos en alcanzar la velocidad de la nave. La inversión cambia directamente de una velocidad a la opuesta. Los valores describen la animación del juego y no constituyen mediciones de fuerzas G.</small>
 <h2>Poses y fotogramas</h2>
 <p>La cabeza, el cuello, el torso, el abdomen y el cinturón tienen piezas propias. Los dos paneles frontales del traje se mueven de forma independiente y conservan sus costuras. Cada brazo tiene una hombrera con manga, una codera interior, un antebrazo y una mano. La trenza de Nyx tiene dos tramos que siguen el giro con un pequeño retraso.</p>
-<p>Los nueve dibujos originales de cada piloto aportan las distintas vistas de la cara y tres posturas del traje. La cabina monta una vista de la cabeza y otra del torso a la vez. Las piezas giran sin cambiar sus proporciones. En la cintura y los codos se asoma el tejido interior al extenderse el cuerpo.</p>
+<p>Cada piloto tiene cinco dibujos de cuello, siete del borde del traje y cuatro por codera. El cuello cubre la unión con la mandíbula y las coderas acompañan la extensión de los brazos. En los giros, los mechones de Mika y Vera se mueven por separado. Las gafas de Vera siguen la cabeza.</p>
 <p>En <a href="./#pilotos">Pilotos</a>, pulsa <strong>Ver piezas</strong> para ver los cortes. <strong>Ver poses</strong> combina cinco inclinaciones laterales y cinco posiciones de avance y retroceso. Toca una de las 25 casillas para ampliarla. Pulsa <strong>Reanudar</strong> para volver al vuelo. La animación en partida calcula los estados intermedios y conserva las 72 fases de respiración.</p>
 <p>La cadencia de dibujo depende del dispositivo. El cálculo del movimiento se divide en intervalos de hasta 1/240 de segundo. En las pruebas a 30, 60, 120 y 240 Hz, el desplazamiento máximo de la cabeza durante el arranque varió menos de 0,2 píxeles en cada piloto.</p>
 <h2>Cómo comprobarlo</h2>
 <p>En <a href="./#pilotos">Pilotos</a>, elige <strong>Inversión</strong> y activa <strong>Articulaciones</strong>. Compara el recorrido con <strong>Giro suave</strong>. Luego prueba <strong>Diagonal</strong> y pulsa <strong>Impacto</strong> con y sin escudo. También puedes arrastrar la nave para improvisar una maniobra y pausar en cualquier postura.</p>
 </main>
-<script src="pilot.js?v=24"></script><script src="parts.js?v=24"></script><script src="cockpit.js"></script>
+<script src="pilot.js?v=25"></script><script src="parts.js?v=25"></script><script src="cockpit.js"></script>
 <script>
 const avatars=new Image()
 avatars.src='pixels/crew.png'
@@ -85,13 +87,24 @@ const pilots=profiles.map(([name,speed],index)=>{
  return {context,speed,rig:createRig(index)}
 })
 const moves=[[.5,0,0,'Reposo'],[.5,1,0,'Arranque a la derecha'],[.95,-1,0,'Inversión a la izquierda'],[.62,0,0,'Frenada lateral'],[.45,1,-1,'Diagonal y avance'],[.92,0,0,'Frenada'],[.45,0,1,'Retroceso'],[.85,0,0,'Recuperación']]
-let segment=0,clock=0,previous=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches
+let segment=0,clock=0,previous=0,steps=0,painted=false,paused=matchMedia('(prefers-reduced-motion: reduce)').matches
+const counter=document.querySelector('#counter')
+document.querySelector('#step').onclick=()=>{paused=true;steps++;label()}
+document.querySelector('#impact').onclick=()=>{
+ for(const {rig} of pilots)strikeRig(rig,{vx:85,vy:155},player)
+ player.hurt=.21
+ if(paused)steps++
+}
 function label(){toggle.textContent=paused?'Reanudar':'Pausa'}
-toggle.onclick=()=>{paused=!paused;label()}
+toggle.onclick=()=>{paused=!paused;steps=0;label()}
 label()
 function frame(now){
- const dt=paused?0:Math.min(.034,(now-previous)/1000)*.5
+ const dt=steps?1/60:paused||!previous?0:Math.min(.034,(now-previous)/1000)*.5
+ if(steps)steps--
  previous=now
+ if(!dt&&painted){requestAnimationFrame(frame);return}
+ painted=true
+ player.hurt=Math.max(0,(player.hurt||0)-dt)
  const [duration,x,y,title]=moves[segment]
  if(statusText.textContent!==title)statusText.textContent=title
  for(const {context,rig,speed} of pilots){
@@ -99,6 +112,7 @@ function frame(now){
   renderPortrait(context,rig.pilot,player,rig)
  }
  clock+=dt
+ counter.textContent="Maniobra "+(segment+1)+" de "+moves.length+" · "+(clock*1000).toFixed(0)+" ms"
  if(clock>=duration){clock-=duration;segment=(segment+1)%moves.length}
  requestAnimationFrame(frame)
 }
