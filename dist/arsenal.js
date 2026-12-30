@@ -16,10 +16,10 @@ const symbols={
  danger:'M16 2L31 28H1Z M14 11H18V20H14Z M14 22V25H18V22Z'
 }
 const supplies=[
- {icon:'bolt',name:'Ráfaga',color:'#ffcf55',detail:'+25 % de cadencia durante 4 s',duration:4},
- {icon:'nova',name:'Nova',color:'#d697ff',detail:'Fuego circular durante 4 s',duration:4},
- {icon:'shield',name:'Escudo',color:'#52dcff',detail:'Absorbe un impacto · Máx. 1'},
- {icon:'repair',name:'Reparación',color:'#70f4ab',detail:'+1 de vida · Solo en sectores 2 y 4'}
+ {icon:'bolt',sound:'capsules/bolt',volume:0.34,name:'Ráfaga',color:'#ffcf55',detail:'+25 % de cadencia durante 4 s',duration:4},
+ {icon:'nova',sound:'capsules/nova',volume:0.25,name:'Nova',color:'#d697ff',detail:'Fuego circular durante 4 s',duration:4},
+ {icon:'shield',sound:'capsules/shield',volume:0.3,name:'Escudo',color:'#52dcff',detail:'Absorbe un impacto · Máx. 1'},
+ {icon:'repair',sound:'capsules/repair',volume:0.32,name:'Reparación',color:'#70f4ab',detail:'+1 de vida · Solo en sectores 2 y 4'}
 ]
 const framePath='M7 1H25L31 7V25L25 31H7L1 25V7Z'
 function iconHTML(id,color){
@@ -172,9 +172,13 @@ function pause(){
  const guide=supplies.map((item,index)=>{
   const amount=active[index]
   const status=amount?(index===2?'ACTIVO':Math.ceil(amount)+' s'):''
-  return '<div>'+iconHTML(item.icon,item.color)+'<div><b>'+item.name+'</b><span>'+item.detail+'</span></div><kbd style="color:'+item.color+'">'+status+'</kbd></div>'
+  const listen=muted?'':'<button class="listen" data-supply="'+index+'" aria-label="Escuchar '+item.name+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 9h4l5-4v14l-5-4H3z"/><path fill="none" stroke="currentColor" stroke-width="2" d="M15 9q3 3 0 6m3-9q6 6 0 12"/></svg></button>'
+  return '<div>'+iconHTML(item.icon,item.color)+'<div><b>'+item.name+'</b><span>'+item.detail+'</span></div><kbd style="color:'+item.color+'">'+status+'</kbd>'+listen+'</div>'
  }).join('')
- menu('paused','<small>VUELTA '+lap+' · SECTOR '+stage+'</small><h2>Pausa</h2><p>'+pilots[hull]+' / '+currentCraft().name+' · '+crew[hull].ability+'<br>'+crew[hull].skill+'</p>'+inventory()+'<div class="guide">'+guide+'<p>Ráfaga y Nova se combinan. Cada cápsula suma 4 s.</p></div><p>Blindaje enemigo ×'+factor(lap)+' · '+kills+' bajas</p>',[['CONTINUAR',play]])
+ menu('paused','<small>VUELTA '+lap+' · SECTOR '+stage+'</small><h2>Pausa</h2><p>'+pilots[hull]+' / '+currentCraft().name+' · '+crew[hull].ability+'<br>'+crew[hull].skill+'</p>'+inventory()+'<div class="guide">'+guide+'<p>Ráfaga y Nova se combinan. Cada cápsula suma 4 s.</p></div><p>Blindaje enemigo ×'+factor(lap)+' · '+kills+(kills===1?' baja':' bajas')+'</p>',[['CONTINUAR',play]])
+ panel.querySelectorAll('.listen').forEach(button=>{
+  button.onclick=()=>previewSupply(supplies[Number(button.dataset.supply)],button)
+ })
 }
 function barrage(e,p){
  const boss=e.type===3

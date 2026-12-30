@@ -22,3 +22,12 @@ kbd{margin-left:auto;color:#91a6c9;font:bold 3cqw monospace}
 .guide p{width:100%;color:#a9bfe3;font-size:3.1cqw}
 .guide kbd{white-space:nowrap}
 .guide kbd:empty{display:none}
+.guide kbd:empty + .listen{margin-left:auto}
+
+.guide .listen{
+ display:grid;place-items:center;flex:none;width:11cqw;height:10cqw;padding:0;
+ border:1px solid #3c506e;border-radius:1cqw;box-shadow:none;background:#172441;color:#c3e3ff
+}
+.guide .listen svg{width:5.5cqw;height:5.5cqw}
+.guide .listen:is(:hover,:focus-visible,.playing){background:#76ffe8;color:#061026}
+.guide .listen:focus-visible{outline:2px solid white}

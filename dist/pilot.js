@@ -19,7 +19,7 @@ function keyPose(keys,t){
 }
 function createRig(){
  return {x:240,y:660,vx:0,vy:0,bank:0,pitch:0,headingX:0,headingY:0,
-  age:1,hitAge:1,ix:0,iy:0,fx:0,fy:0,elapsed:0,previousX:0,previousY:0}
+  age:1,hitAge:1,ix:0,iy:0,fx:0,fy:0,elapsed:0,thrust:0,surge:0,surgeRate:0,neck:0}
 }
 function strikeRig(m,source,p){
  const x=source.vx??(p.x-source.x),y=source.vy??(p.y-source.y)
@@ -29,6 +29,18 @@ function strikeRig(m,source,p){
  m.iy=mag?scale*y/mag:scale
  m.hitAge=0
  m.age=1
+}
+// Positive depth is toward the canopy camera. Forward acceleration loads
+// the seat, braking pulls the upper body forward against the harness.
+function advanceSurge(m,thrust,dt){
+ const steps=Math.max(1,Math.ceil(dt*120)),step=dt/steps
+ const change=(thrust-m.thrust)/steps
+ for(let i=0;i<steps;i++){
+  m.thrust+=change
+  m.surgeRate+=17*change+(440*(m.thrust-m.surge)-25*m.surgeRate)*step
+  m.surge+=m.surgeRate*step
+  m.neck+=(m.surge-m.neck)*(1-Math.exp(-step/.037))
+ }
 }
 function advanceRig(m,x,y,dt){
  if(dt<=0)return
@@ -41,6 +53,7 @@ function advanceRig(m,x,y,dt){
  const speed=Math.hypot(m.vx,m.vy)
  const f=Math.tanh(speed/225)/Math.max(speed,1)
  const tx=m.vx*f,ty=m.vy*f
+ advanceSurge(m,ty,dt)
  // Schmitt trigger keeps intermittent touch samples from retriggering a turn.
  const sign=(n,last)=>Math.abs(n)>.52?Math.sign(n):Math.abs(n)<.18?0:last
  const hx=sign(tx,m.headingX),hy=sign(ty,m.headingY)
@@ -63,12 +76,13 @@ function pilotPose(m){
  const x=4.6*m.bank+1.75*press*m.fx+4.4*impact*m.ix
  const y=3.1*m.pitch+1.8*press*m.fy+3.8*impact*m.iy
  const strike=Math.hypot(m.ix,m.iy)
- const move= Math.hypot(m.fx,m.fy)
+ const lean=Math.max(-1.22,Math.min(1.22,m.surge))
+ const headLean=Math.max(-1.24,Math.min(1.24,m.neck))
  const lift=3.45*trail*(.8*m.fy+.82*Math.abs(m.fx))+3.6*after*strike
  const sway=2.9*trail*m.fx+2.6*after*m.ix
  const tilt=.069*m.bank+.03*twist*m.fx+.06*roll*m.ix
  return {
-  x,y,tilt,breath,move,
+  x,y,tilt,breath,lean,headLean,
   yaw:.093*m.bank+.023*press*m.fx, nod:.074*m.pitch+.06*impact*m.iy,
   headX:-1.25*late*m.fx-1.6*impact*m.ix,headY:-late*m.fy-1.7*impact*m.iy,
   left:lift+1.4*twist*m.fx+.65*breath,right:lift-1.4*twist*m.fx+.65*breath,
@@ -98,7 +112,10 @@ function buildMesh(pilot){
   const falloff=smooth(0,14,y)*(1-smooth(97,123,y))*(1-smooth(width,width+16,Math.abs(x)))
   const sternum=dome(0,68,42,48)
   const depth=13*jaw+7*sternum+13*(l+r)+3*shoulders
-  nodes.push({x,y,head,l,r,falloff,depth,sternum,shoulders})
+  // A pivot at the lap belt keeps the lower suit and seat stationary.
+  const reach=1-smooth(32,117,y)
+  const restraint=smooth(0,19,y)*(1-smooth(89,124,y))*(1-smooth(width-2,width+26,Math.abs(x)))
+  nodes.push({restraint,x,y,head,l,r,falloff,depth,sternum,reach})
  }
  return nodes
 }
@@ -106,8 +123,11 @@ function projectMesh(nodes,p,coords){
  const ca=Math.cos(p.tilt),sa=Math.sin(p.tilt)
  const cb=Math.cos(p.yaw),sb=Math.sin(p.yaw)
  const cc=Math.cos(p.nod),sc=Math.sin(p.nod)
+ // Spread depth motion across the shoulder seams on combined turns and hits.
+ const blend=Math.min(1,Math.abs(p.lean)*1.5)
  for(let i=0;i<nodes.length;i++){
-  const n=nodes[i],w=n.falloff,x=n.x,y=n.y-62
+  const n=nodes[i],x=n.x,y=n.y-62
+  const w=n.falloff+(n.restraint-n.falloff)*blend
   const cup=n.l+n.r
   const dy=n.l*p.left+n.r*p.right
   const dx=cup*p.sway
@@ -117,9 +137,13 @@ function projectMesh(nodes,p,coords){
   const depth=z+(.8*p.breath*n.sternum-.14*dy)
   const ux=u*cb+depth*sb,uz=depth*cb-u*sb
   const vy=v*cc-uz*sc,vz=uz*cc+v*sc
-  const zoom=225/(225-vz)
+  // Project the harness, shoulders and head at separate depths. Keep
+  // the apparent center near the collar instead of scaling the full tile.
+  const travel=p.lean*24*n.reach+7*p.headLean*n.head
+  const zoom=225/(225-vz-travel)
   const px=(ux*ca-vy*sa+p.x+n.head*p.headX)*zoom
-  const py=(ux*sa+vy*ca+p.y+n.head*p.headY-p.breath*(.5+n.sternum*.55))*zoom
+  const pitchOffset=travel*29/225+n.head*(p.headLean-p.lean)*2
+  const py=(ux*sa+vy*ca+p.y+pitchOffset+n.head*p.headY-p.breath*(.5+n.sternum*.55))*zoom
   coords[2*i]=(x+64+w*(px-x))*meshScale
   coords[2*i+1]=(y+62+w*(py-y))*meshScale
  }
@@ -176,7 +200,7 @@ function renderPortrait(ctx,image,column,row,m,time){
   brush.drawImage(image,w*column,h*row,w,h,0,0,portraitSize,portraitSize)
   pilotTextures.set(key,new Uint32Array(brush.getImageData(0,0,portraitSize,portraitSize).data.buffer))
  }
- const action=m.hitAge<.46||m.age<.48||Math.abs(m.bank)+Math.abs(m.pitch)>.1
+ const action=Math.abs(m.surgeRate)>.25||m.hitAge<.46||m.age<.48||Math.abs(m.bank)+Math.abs(m.pitch)>.1
  const sample=Math.floor(m.elapsed*(action?30:15))
  if(lastRig!==m||key!==lastCell||sample!==lastSample){
   if(!cockpitMeshes[column])cockpitMeshes[column]=buildMesh(column)
