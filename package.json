@@ -1,0 +1,12 @@
+{
+  "name": "nova-eclipse",
+  "version": "29.0.0",
+  "description": "Pixel-art vertical shooter with branching routes, a three-pilot squad and endless survival.",
+  "private": true,
+  "repository": "github:AleReb/nova-eclipse",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node tools/serve.cjs",
+    "test": "node tools/test-deck.cjs && node tools/test-dispatch.cjs && node tools/test-expedition.cjs && node tools/test-poses.cjs && node tools/test-suit.cjs"
+  }
+}
