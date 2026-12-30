@@ -148,12 +148,13 @@ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e
 canvas.onpointermove=e=>{if(drag&&mode==='play'){let scale=[560,700,445][hull]/canvas.clientWidth;player.x+=(e.clientX-drag[0])*scale;player.y+=(e.clientY-drag[1])*scale;drag=[e.clientX,e.clientY]}}
 canvas.onpointerup=canvas.onpointercancel=()=>drag=null
 function burst(o,color){for(let i=0;i<8;i++)particles.push({x:o.x,y:o.y,vx:random()*230-115,vy:random()*230-115,life:random()*.5,color})}
-function hit(){
+function hit(source){
  let p=player
  if(p.safe>0)return
  effect("impact",.48,.3)
+ strikeRig(motion,source,p)
  if(p.shield){p.shield--;p.safe=.85;p.alarm=.55;burst(p,'#59deff');return}
- p.safe=1.45;p.hp--;p.hurt=.85;motion.body[3]-=88;motion.left[3]+=135;motion.right[3]+=120;burst(p,'#ff7755')
+ p.safe=1.45;p.hp--;p.hurt=.85;burst(p,'#ff7755')
 }
 function collect(i){
  effect("pickup",.33,.12)
@@ -283,9 +284,9 @@ function update(dt){
  if(boss)threats.push({x:e.x,y:e.y,vx:245*Math.cos(angle),vy:245*Math.sin(angle)})
  e.cool=boss?(e.hp<bossHealth()/2?.75:1.05):2.7}
  for(let s of shots)if(s.y>123&&!s.hit.has(e)&&distance(e,s)<e.r+4){s.hit.add(e);if(s.escort||s.radial||p.level<3||s.hit.size>=2)s.y=-100;e.hp-=s.escort?.8:s.radial?1:p.power*(s.guided?.5:[0,1,.72,.58][p.level]);if(e.hp<=0){kills++;if(!boss&&kills%16===0&&drops.length<2)supply(e.x,e.y);score+=boss?3000:(risk?200:100)*(1+e.type);effect('boom',boss?.6:.22,.13);burst(e,'#ff906e');break}}
- if(e.hp>0&&distance(e,p)<e.r+6){hit();if(e.swarm)e.hp=0}
+ if(e.hp>0&&distance(e,p)<e.r+6){hit(e);if(e.swarm)e.hp=0}
  }
- for(let b of threats){b.x+=b.vx*dt*p.slow;b.y+=b.vy*dt*p.slow;let gap=distance(b,p);if(gap<11){hit();b.y=900}else if(gap<34&&!b.near){b.near=true;p.alarm=.48}}
+ for(let b of threats){b.x+=b.vx*dt*p.slow;b.y+=b.vy*dt*p.slow;let gap=distance(b,p);if(gap<11){hit(b);b.y=900}else if(gap<34&&!b.near){b.near=true;p.alarm=.48}}
  threats=threats.filter(b=>b.y<810&&b.y>-10&&b.x>-10&&b.x<490)
  shots=shots.filter(s=>s.y>0&&s.y<810&&s.x>-10&&s.x<490);enemies=enemies.filter(e=>e.hp>0&&e.y<840)
  if(p.hp<=0)finish(false)

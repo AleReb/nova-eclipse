@@ -1,7 +1,27 @@
 function createRig(){
- return {x:240,y:660,vx:0,vy:0,bank:0,pitch:0,body:[0,0,0,0],left:[0,0,0,0],right:[0,0,0,0]}
+ return {x:240,y:660,vx:0,vy:0,bank:0,pitch:0,shock:0,age:0,ix:0,iy:0,body:[0,0,0,0],left:[0,0,0,0],right:[0,0,0,0]}
+}
+function strikeRig(m,source,p){
+ const dx=source.vx??(p.x-source.x),dy=source.vy??(p.y-source.y)
+ const length=Math.hypot(dx,dy)
+ m.ix=length?dx/length:0
+ m.iy=length?dy/length:1
+ m.age=0
+ m.shock=p.shield?.32:1
+ for(let side of [-1,1]){
+ const part=side<0?m.left:m.right
+ part[2]-=m.ix*155*m.shock
+ part[3]-=(m.iy*145+side*m.ix*80)*m.shock
+ }
+}
+function recoil(m){
+ const t=m.age,energy=m.shock*Math.exp(-8*t)
+ const kick=energy*8.2*Math.cos(34*t)
+ const shake=energy*3.6*Math.sin(64*t)
+ return [kick*m.ix+shake*m.iy,kick*m.iy-shake*m.ix]
 }
 function advanceRig(m,x,y,dt){
+ m.age+=dt
  const clamp=(n,k)=>Math.max(-k,Math.min(k,n))
  // Filter touch samples before deriving acceleration. Reverse faster than we settle.
  function velocity(delta,previous){
@@ -57,8 +77,9 @@ function renderPortrait(ctx,image,column,row,m,time){
  }
  const src=portraitCache.get(key),out=buffer.data
  const a=m.left,b=m.right,t=m.body
- const lean=6.4*m.bank+2.4*Math.tanh(t[0]/4)
- const lift=4.8*m.pitch+2*Math.tanh(t[1]/4)
+ const [kickX,kickY]=recoil(m)
+ const lean=kickX+6.4*m.bank+2.4*Math.tanh(t[0]/4)
+ const lift=kickY+4.8*m.pitch+2*Math.tanh(t[1]/4)
  const lx=4*Math.tanh(a[0]/5),rx=4*Math.tanh(b[0]/5)
  const ly=6*Math.tanh(a[1]/6),ry=6*Math.tanh(b[1]/6)
  const breath=Math.sin(time*2.7)*.65
