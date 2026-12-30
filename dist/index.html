@@ -22,11 +22,11 @@ try{best=+localStorage.novaBest||0}catch{}
 const stars=Array.from({length:180},()=>[random()*480,random()*800,random()*2+.5])
 const upgrades=[
 ['Doble ala','Dos disparos diagonales adicionales',()=>player.wings++],
-['Sobrecarga','Dispara un 30 % más rápido',()=>player.rate*=1.3],
-['Plasma','+1 de daño por proyectil',()=>player.power++],
+['Sobrecarga','Dispara un 15 % más rápido',()=>player.rate=Math.min(2.2,player.rate*1.15)],
+['Plasma','+0,4 de daño por proyectil',()=>player.power+=.4],
 ['Blindaje','+2 de vida y capacidad máxima',()=>{player.hp+=2;player.max+=2}],
 ['Reparación','Recupera toda la vida',()=>player.hp=player.max],
-['Intercepción','Reduce un 23 % la velocidad de las balas enemigas',()=>player.slow*=.77]]
+['Intercepción','Reduce un 12 % la velocidad de las balas enemigas',()=>player.slow*=.88]]
 function menu(state,html,buttons){
  mode=state;drag=null;panel.hidden=false;pauseButton.hidden=true;panel.className=state;panel.innerHTML=html
  for(let [label,action] of buttons){let b=document.createElement('button');b.innerHTML=label;b.onclick=action;panel.append(b)}
@@ -68,7 +68,7 @@ function route(){
  stage++
  if(stage===5){risk=false;sector();return}
  menu('route','<small>SECTOR 0'+stage+'</small><h2>Elige tu ruta</h2>',[
- ['ÓRBITA AZUL<br><span>Recupera 1 de vida al entrar</span>',()=>{risk=false;player.hp=Math.min(player.hp+1,player.max);sector()}],
+ ['RUTA SEGURA<br><span>Recupera 1 de vida al entrar</span>',()=>{risk=false;player.hp=Math.min(player.hp+1,player.max);sector()}],
  ['BRECHA ROJA<br><span>Más enemigos · puntos ×2<br>Mejora adicional al sobrevivir</span>',()=>{risk=true;sector()}]])
 }
 function finish(win){
@@ -78,17 +78,18 @@ function finish(win){
 }
 function choose(bonus=false){
  if(stage===2)unlock(1)
- let pool=upgrades.filter((_,i)=>(i!==4||player.hp<player.max)&&(i!==0||player.wings<5)&&(i!==1||player.rate<4)&&(i!==5||player.slow>.35))
- pool.push(['Pulso orbital','Activa 20 segundos de fuego circular',()=>player.nova+=20])
+ let pool=upgrades.filter((_,i)=>(i!==4||player.hp<player.max)&&(i!==0||player.wings<1)&&(i!==1||player.rate<2.19)&&(i!==2||player.power<[2.5,2.2,5][hull])&&(i!==3||player.max<10)&&(i!==5||player.slow>.8))
+ pool.push(['Pulso orbital','Activa 6 segundos de fuego circular',()=>player.nova=6])
+ if(pool.length<3)pool.push(['Batería','Activa 5 segundos de ráfaga',()=>player.rapid=5],['Recompensa','Suma 1.500 puntos',()=>score+=1500])
  let options=Array.from({length:3},()=>pool.splice(Math.floor(random()*pool.length),1)[0])
- if(player.level<3)options[0]=[player.level===1?'Evolución II · Gemelos':'Evolución III · Prisma',player.level===1?'Dos cañones paralelos':'Tres cañones y proyectiles perforantes',()=>player.level++]
+ if(player.level<3)options[0]=[player.level===1?'Evolución II · Gemelos':'Evolución III · Prisma',player.level===1?'Dos cañones paralelos':'Tres cañones · perforan un objetivo',()=>player.level++]
  if(player.escortLevel<3&&!bonus)options[2]=player.escortLevel===1?
  ['Escuadrón II','Los dos minidrones disparan el doble de rápido',()=>player.escortLevel++]:
  ['Escuadrón III','Dos minidrones adicionales en formación',()=>player.escortLevel++]
  menu('choice','<small>'+(bonus?'BONIFICACIÓN • BRECHA':'SECTOR 0'+stage+' COMPLETADO')+'</small>'+(stage===2&&unlocked.length?'<p>Próxima partida · '+perks[hull]+'</p>':'')+'<h2>Elige una mejora</h2><p>Arma NV '+player.level+' · Vida '+player.hp+'/'+player.max+'<br>'+(player.wings&&player.power>1?'Sinergia activa · alas guiadas':'Combina Doble ala y Plasma para guiar las alas')+'</p>',options.map(([name,description,apply],i)=>
  [(i+1)+' · '+name+'<br><span>'+description+'</span>',()=>{apply();if(risk&&!bonus)choose(true);else route()}]))
 }
-function pause(){if(mode==='play')menu('paused','<h2>Pausa</h2><p>Recoge cápsulas al acercarte.<br>R · Doble cadencia durante 8 s<br>✦ · Disparo circular durante 10 s<br>S · Absorbe un impacto<br>+ · Recupera 2 de vida</p><p>Vuelta '+lap+' · '+kills+' bajas</p>',[['CONTINUAR',play]]);else if(mode==='paused')play()}
+function pause(){if(mode==='play')menu('paused','<h2>Pausa</h2><p>Recoge cápsulas al acercarte.<br>R · +35 % de cadencia durante 5 s<br>✦ · Disparo circular durante 6 s<br>S · Un escudo como máximo<br>+ · Recupera 2 de vida</p><p>Vuelta '+lap+' · '+kills+' bajas</p>',[['CONTINUAR',play]]);else if(mode==='paused')play()}
 pauseButton.onclick=pause
 onblur=()=>{keys={};if(mode==='play')pause()}
 onkeydown=e=>{keys[e.code]=true;if(e.repeat)return
@@ -99,7 +100,7 @@ onkeyup=e=>keys[e.code]=false
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]}
 canvas.onpointermove=e=>{if(drag&&mode==='play'){let scale=[560,700,445][hull]/canvas.clientWidth;player.x+=(e.clientX-drag[0])*scale;player.y+=(e.clientY-drag[1])*scale;drag=[e.clientX,e.clientY]}}
 canvas.onpointerup=canvas.onpointercancel=()=>drag=null
-function burst(o,color){for(let i=0;i<18;i++)particles.push({x:o.x,y:o.y,vx:random()*230-115,vy:random()*230-115,life:random()*.5,color})}
+function burst(o,color){for(let i=0;i<8;i++)particles.push({x:o.x,y:o.y,vx:random()*230-115,vy:random()*230-115,life:random()*.5,color})}
 function hit(){
  let p=player
  if(p.safe>0)return
@@ -108,9 +109,9 @@ function hit(){
 }
 function collect(i){
  let p=player
- if(i===0)p.rapid+=8
- if(i===1)p.nova+=10
- if(i===2)p.shield++
+ if(i===0)p.rapid=5
+ if(i===1)p.nova=6
+ if(i===2)p.shield=1
  if(i===3)p.hp=Math.min(p.max,p.hp+2)
  notice=items[i][1];noticeTime=1.1
  burst(p,items[i][2]);score+=50
@@ -125,29 +126,29 @@ function systems(dt){
  for(let key of ['hurt','alarm','rapid','nova','pulse'])p[key]=Math.max(0,p[key]-dt)
  noticeTime-=dt;nextDrop-=dt
  if(nextDrop<=0){
- supply(70+random()*340,95);nextDrop=8
+ supply(70+random()*340,95);nextDrop=12
  }
  for(let d of drops){
  d.y+=91*dt
  let r=distance(p,d)
  if(r<32){collect(d.i);d.used=true}
- else if(r<115){d.x+=(p.x-d.x)*dt*7;d.y+=(p.y-d.y)*dt*7}
+ else if(r<85){d.x+=(p.x-d.x)*dt*7;d.y+=(p.y-d.y)*dt*7}
  }
  drops=drops.filter(d=>!d.used&&d.y<820)
  if(p.nova>0&&p.pulse<=0){
- p.pulse=.36
- for(let i=0;i<16;i++){
- let a=i*pi/8+time
+ p.pulse=.68
+ for(let i=0;i<8;i++){
+ let a=i*pi/4+time
  shots.push({x:p.x,y:p.y,vx:420*Math.cos(a),vy:420*Math.sin(a),radial:true,hit:new Set()})
  }
  }
  wave-=dt
  if(wave<=0&&time<duration-4&&(stage!==5||lap>1)){
- wave=Math.max(2.1,7-lap*.75-stage*.35)
+ wave=Math.max(5,8.8-lap*.35-stage*.28)
  let side=random()<.5?-1:1
- for(let i=0;i<Math.min(22,stage+lap*2)&&enemies.length<65;i++){
+ for(let i=0;i<Math.min(8,2+Math.floor(stage/2)+Math.floor(lap/2))&&enemies.length<16;i++){
  let edge=i%2?side:-side
- enemies.push({swarm:true,type:0,variant:i%3,x:edge<0?-18:498,y:115+random()*545,age:0,r:12,hp:Math.ceil(lap*.65),cool:Infinity})
+ enemies.push({swarm:true,type:0,variant:i%3,x:edge<0?-18:498,y:115+random()*545,age:0,r:12,hp:1+Math.floor(lap/3),cool:Infinity})
  }
  }
 }
@@ -185,26 +186,26 @@ function updateEscorts(dt){
  if(target){
  let angle=Math.atan2(target.y-d.y,target.x-d.x)
  shots.push({x:d.x,y:d.y-6,vx:Math.cos(angle)*570,vy:Math.sin(angle)*570,escort:true,hit:new Set()})
- d.cool=player.escortLevel===1?.78:.39
+ d.cool=player.escortLevel===1?1:.5
  }
  }
 }
-function bossHealth(){return 155+190*(lap-1)}
+function bossHealth(){return 165+90*(lap-1)}
 function update(dt){
  let p=player;time+=dt;spawn-=dt;fire-=dt;p.safe-=dt
  for(let [axis,a,b,c,d,min,max] of [['x','ArrowLeft','KeyA','ArrowRight','KeyD',17,463],['y','ArrowUp','KeyW','ArrowDown','KeyS',105,770]])
  p[axis]=Math.min(max,Math.max(min,p[axis]+dt*[330,390,260][hull]*(!!(keys[c]||keys[d])-!!(keys[a]||keys[b]))))
  systems(dt);updateEscorts(dt)
  if(fire<=0){
- fire=.155/p.rate/(p.rapid>0?2:1)
+ fire=Math.max(.085,.175/p.rate/(p.rapid>0?1.35:1))
  function shoot(offset,vx){shots.push({x:p.x+offset,y:p.y-15,vx,guided:vx!==0&&p.power>1,hit:new Set()})}
  for(let i=0;i<p.level;i++)shoot((i-(p.level-1)/2)*11,0)
  for(let i=1;i<=p.wings;i++){shoot(i*10,i*90);shoot(-i*10,-i*90)}
  }
  if(spawn<=0&&(stage===5||time<duration)){
  let boss=stage===5,type=boss?3:Math.floor(random()*Math.min(3,stage+lap)),base=boss?240:65+random()*350
- enemies.push({variant:Math.floor(random()*(type===2?2:3)),type,x:base,base,y:-35,age:0,hp:boss?bossHealth():Math.ceil([2,3,6][type]*(1+.45*(lap-1))),cool:1+random(),r:boss?51:type===2?25:17})
- spawn=boss?Infinity:Math.max(.14,(risk?.72:1)*(1.04-stage*.13)*(.7+random()*.6)/(1+.5*(lap-1)))
+ enemies.push({variant:Math.floor(random()*(type===2?2:3)),type,x:base,base,y:-35,age:0,hp:boss?bossHealth():Math.ceil([2,3,6][type]*(1+.28*(lap-1))),cool:1+random(),r:boss?51:type===2?25:17})
+ spawn=boss?Infinity:Math.max(.44,(risk?.85:1)*(1.16-stage*.12)*(.85+random()*.3)/(1+.14*(lap-1)))
  }
  for(let s of shots){
  if(s.guided){
@@ -223,14 +224,14 @@ function update(dt){
  e.x=e.base+Math.sin(e.age*(boss?1:2))*(boss?155:49)
  e.y=boss?Math.min(145,e.y+110*dt):e.y+dt*[154,99,75][e.type]
  }
- if(e.cool<=0&&threats.length<250&&e.y>0&&e.y<730){
- let angle=Math.atan2(p.y-e.y,p.x-e.x),count=[1,3,7,14][e.type]
+ if(e.cool<=0&&threats.length<(boss?54:30)&&e.y>0&&e.y<730){
+ let angle=Math.atan2(p.y-e.y,p.x-e.x),count=[1,3,5,10][e.type]
  for(let i=0;i<count;i++){
  let a=e.type>=2?i*2*pi/count+time:angle+(i-(count-1)/2)*.28
  threats.push({x:e.x,y:e.y,vx:Math.cos(a)*175,vy:Math.sin(a)*175})}
  if(boss)threats.push({x:e.x,y:e.y,vx:245*Math.cos(angle),vy:245*Math.sin(angle)})
- e.cool=boss?(e.hp<bossHealth()/2?.49:.78):2.2}
- for(let s of shots)if(s.y>0&&!s.hit.has(e)&&distance(e,s)<e.r+4){s.hit.add(e);if(s.escort||p.level<3)s.y=-100;e.hp-=s.escort?1:s.radial?Math.ceil(p.power/2):p.power;if(e.hp<=0){kills++;if(!boss&&kills%8===0)supply(e.x,e.y);score+=boss?3000:(risk?200:100)*(1+e.type);burst(e,'#ff906e');break}}
+ e.cool=boss?(e.hp<bossHealth()/2?.75:1.05):2.7}
+ for(let s of shots)if(s.y>0&&!s.hit.has(e)&&distance(e,s)<e.r+4){s.hit.add(e);if(s.escort||s.radial||p.level<3||s.hit.size>=2)s.y=-100;e.hp-=s.escort?.8:s.radial?1:p.power*(s.guided?.5:[0,1,.72,.58][p.level]);if(e.hp<=0){kills++;if(!boss&&kills%16===0&&drops.length<2)supply(e.x,e.y);score+=boss?3000:(risk?200:100)*(1+e.type);burst(e,'#ff906e');break}}
  if(e.hp>0&&distance(e,p)<e.r+6){hit();if(e.swarm)e.hp=0}
  }
  for(let b of threats){b.x+=b.vx*dt*p.slow;b.y+=b.vy*dt*p.slow;let gap=distance(b,p);if(gap<11){hit();b.y=900}else if(gap<34&&!b.near){b.near=true;p.alarm=.48}}
@@ -310,6 +311,25 @@ function skyline(){
  for(let j=0;j<8;j++)if((j+i)%3)rect(x+4,y+7+j*10,5,3,(i+j)%2?'#aa477b':'#33618e')
  }
 }
+const scenery=new Image()
+scenery.src='orbit.png'
+function landscape(){
+ if(!scenery.naturalWidth)return
+ const zone=(stage+lap-2)%3
+ const w=scenery.naturalWidth/3,h=scenery.naturalHeight
+ const height=960,scroll=Math.floor(time*[15,34,20][zone])%height
+ ctx.save()
+ ctx.imageSmoothingEnabled=false
+ for(let y of [scroll-height,scroll]){
+ ctx.drawImage(scenery,zone*w+3,2,w-6,h-4,-8+Math.sin(time*.15)*6,y,496,height)
+ }
+ rect(0,0,480,800,risk?'#23091a61':'#04081c55')
+ for(let i=0;i<48;i++){
+ let [x,y,r]=stars[i]
+ rect(x,(y+time*(25+r*26))%800,1,Math.ceil(r),'#add8ff66')
+ }
+ ctx.restore()
+}
 function frame(now){
  let dt=Math.min(.034,(now-last)/1000);last=now;clock+=dt
  if(mode==='play')update(dt)
@@ -324,10 +344,7 @@ function frame(now){
  for(let side of [-1,1])companion(240+side*101,458+Math.sin(clock*3)*6,2.6,side)
  ship(240,384+Math.sin(clock*2)*7,3.6)
  }else{
- for(let side of [0,1])for(let i=0;i<17;i++){
- let y=(i*54+clock*90)%918-60,x=side?462:0
- rect(x,y,18,50,'#181637');rect(x+5,y,8,13,risk?'#d94861':'#33619c')
- }
+ landscape()
  for(let d of drops){
  let [symbol,,color]=items[d.i]
  disk(d.x,d.y,17+Math.sin(clock*6)*2,color);disk(d.x,d.y,14,'#0b1332')
@@ -335,8 +352,13 @@ function frame(now){
  }
  if(player.shield){ctx.strokeStyle='#59deff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(player.x,player.y,31,0,2*pi);ctx.stroke()}
  for(let d of escorts)companion(d.x,d.y,1,d.slot)
- for(let s of shots)if(s.radial)disk(s.x,s.y,4,"#d4a2ff");else if(s.escort)disk(s.x,s.y,3,"#87ffad");else rect(s.x-2,s.y,4,18,s.guided?'#ffd373':player.level===3?'#ff89ff':'#78fff3')
- if(time<1.6)label(stage===5?'GUARDIÁN':risk?'BRECHA ROJA':'ÓRBITA AZUL',155,340,24)
+ for(let s of shots)if(s.radial)disk(s.x,s.y,4,"#d4a2ff");else if(s.escort)disk(s.x,s.y,3,"#87ffad");else rect(s.x-1.5,s.y,3,11,s.guided?'#ffd373':player.level===3?'#ff89ff':'#78fff3')
+ if(time<1.8){
+ ctx.textAlign='center'
+ label(['ÓRBITA AZUL','ASTILLERO','CINTURÓN'][ (stage+lap-2)%3 ],240,337,24)
+ label(stage===5?'GUARDIÁN':risk?'BRECHA ROJA':'RUTA SEGURA',240,363,15,'#86fff4')
+ ctx.textAlign='left'
+ }
  label('DRONES '+escorts.length+' / NV '+player.escortLevel,310,785,14,'#87ffad')
  label(pilots[hull]+' / NV '+player.level,26,785,14,'#72ffe1')
  for(let e of enemies){ship(e.x,e.y,e.r/26,e.type,e.variant);}
