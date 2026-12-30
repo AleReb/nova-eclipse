@@ -190,7 +190,7 @@ function pilotSelect(index=hull,model=picked[index],result=null){
   '<nav aria-label="Pilotos" class="rosterBar">'+pilotsBar+'</nav>'+
   '<div class="flightDeck"><canvas aria-label="'+craft.name+' en vuelo" width="400" height="388"></canvas>'+
   '<article><small>'+craft.key+' · '+line.toUpperCase()+'</small><h2>'+craft.name+'</h2>'+
-  '<div class="flightClass">♥ '+hp+' · '+classes[index]+'</div><p>'+craft.pattern+'</p></article></div>'+
+  '<div class="flightClass">'+iconHTML('heart','#ff7990',false)+' '+hp+' · '+classes[index]+'</div><p>'+craft.pattern+'</p></article></div>'+
   '<nav aria-label="Naves" class="modelBar">'+craftBar+'</nav>'+
   '<article class="file">'+(summary||'<b>'+person.name+' · '+person.role+'</b><p>'+person.bio+'</p>')+
   '<div class="system"><strong>'+person.ability+'</strong> '+person.skill+'</div><div class="progress">'+progress+'</div></article>'+

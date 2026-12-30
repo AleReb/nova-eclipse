@@ -51,13 +51,13 @@ function chapter(orbit,pilot){
 }
 function sectorMessage(){
  if(lap>3)return 'Patrulla libre · Órbita '+lap
- return ['','El convoy espera al otro lado del anillo.','Una baliza marca la entrada al corredor.','El Guardián ha detectado el transporte.','La escolta está en posición. Destruye al Guardián.'][stage]
+ return ['','El convoy espera al otro lado del anillo.','La señal del convoy llega desde el siguiente sector.','El Guardián ha detectado el transporte.','Último sector antes del Guardián. Prepara la escolta.'][stage]
 }
 function briefing(){
  const c=crew[hull]
  menu('story','<div class="scene"></div><article><small>ÓRBITA DE FARO · 2186</small><h2>El último convoy</h2>'+
  '<p>Al comenzar el eclipse, el Guardián de la estación Faro abrió fuego contra las naves que debía proteger. Tres transportes civiles quedaron atrapados dentro del anillo.</p>'+
- '<p>Cada vez que destruyes al Guardián, una nave puede cruzar antes de que vuelva a ensamblarse con un blindaje más resistente.</p>'+
+ '<p>Cruza cuatro sectores y destruye al Guardián para rescatar un transporte por vuelta. Completa los encargos de radio si buscas más puntos.</p>'+
  '<div class="radio">'+portrait(hull)+'<div><b>'+c.name+'</b><br>'+c.voice+'</div></div></article>',
  [['DESPEGAR CON '+pilots[hull].toUpperCase(),()=>{try{localStorage.novaBriefing='seen'}catch{}start()}],['VOLVER',homeScreen]])
 }

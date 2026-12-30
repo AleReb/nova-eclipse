@@ -21,9 +21,9 @@ strong{color:#ff7757;text-shadow:0 .6cqw #be294c,0 1.1cqw #350e28}
 .home button:first-of-type{background:#ff704d;box-shadow:0 .8cqw #91213c;color:#160f21;font-style:italic}
 .home button:first-of-type:hover{background:#ffac67}
 #sound,#pause{border:1px solid #45718c;color:#b0f8ff;background:#121934}
-</style><link rel="stylesheet" href="mission.css"><link rel="stylesheet" href="arsenal.css"><link rel="stylesheet" href="hangar.css"><link rel="stylesheet" href="plans.css?v=27">
-<main><canvas width=480 height=800></canvas><button id=pause hidden aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg></button><button id="sound" hidden aria-label="Activar o silenciar audio">♫</button><section></section></main>
-<script src="arsenal.js"></script><script src="mission.js"></script><script src="title.js"></script><script src="pilot.js?v=27"></script><script src="parts.js?v=27"></script><script src="cockpit.js"></script><script src="ships.js"></script><script src="wreck.js"></script><script src="plans.js?v=27"></script><script>
+</style><link rel="stylesheet" href="mission.css"><link rel="stylesheet" href="arsenal.css?v=28"><link rel="stylesheet" href="hangar.css"><link rel="stylesheet" href="plans.css?v=27"><link rel="stylesheet" href="hud.css?v=28">
+<main><canvas width=480 height=800 role="img" aria-hidden="true"></canvas><button id=pause hidden aria-label="Pausa"></button><button id="sound" hidden aria-label="Activar o silenciar audio"></button><section></section></main>
+<script src="pixels.js?v=28"></script><script src="hud.js?v=28"></script><script src="dispatch.js?v=28"></script><script src="arsenal.js?v=28"></script><script src="mission.js?v=28"></script><script src="title.js"></script><script src="pilot.js?v=27"></script><script src="parts.js?v=27"></script><script src="cockpit.js"></script><script src="ships.js?v=28"></script><script src="wreck.js"></script><script src="plans.js?v=27"></script><script>
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),panel=document.querySelector('section'),pauseButton=document.querySelector('#pause'),random=Math.random,pi=Math.PI
 ctx.imageSmoothingEnabled=false
 let mode='home',player,enemies,shots,threats,particles=[],stage,score,time,spawn,fire,clock=0,best=0,drag,keys={},last=0
@@ -31,11 +31,12 @@ try{best=+localStorage.novaBest||0}catch{}
 const stars=Array.from({length:180},()=>[random()*480,random()*800,random()*2+.5])
 let noticeInk='#8effbc'
 const audioButton=document.querySelector('#sound')
+pauseButton.innerHTML=controlIcon('pause')
 let muted=false,context,track,audition
 const clips={},lastSound={}
 try{muted=localStorage.novaMuted==='1'}catch{}
 function startSound(){
- audioButton.innerHTML='<svg viewBox="0 0 24 24"><path d="M2 9H6L12 4V20L6 15H2Z"/><path fill="none" stroke="currentColor" stroke-width="2" d="'+(muted?'M15 9L22 16M22 9L15 16':'M15 8Q19 12 15 16M18 5Q25 12 18 19')+'"/></svg>'
+ audioButton.innerHTML=controlIcon(muted?'mute':'sound')
  audioButton.setAttribute('aria-pressed',String(!muted))
  if(muted||typeof Audio==='undefined')return
  if(!track){
@@ -95,18 +96,21 @@ function menu(state,html,buttons){
  audioButton.hidden=true
  if(['paused','home','end','hangar','story','cleared','plans'].includes(state))quiet()
 
+ canvas.setAttribute('aria-hidden','true')
  mode=state;drag=null;panel.hidden=false;pauseButton.hidden=true;panel.className=state;panel.innerHTML=html
  for(let [label,action] of buttons){let b=document.createElement('button');b.innerHTML=label;b.onclick=action;panel.append(b)}
 }
-function play(){stopPreview();audioButton.hidden=false;startSound();mode='play';panel.hidden=true;pauseButton.hidden=false}
+function play(){canvas.setAttribute('aria-hidden','false');stopPreview();audioButton.hidden=false;startSound();mode='play';panel.hidden=true;pauseButton.hidden=false}
 const avatars=new Image()
 avatars.src='pixels/crew.png'
 let lap=1,kills=0,drops=[],wave,nextDrop,duration,notice='',noticeTime=0,dropIndex=0
 let repairDue=false,shieldDropped=false
-let motion,pressure
+let motion,pressure,sweepSize=0
 function sector(){
  motion=createRig(hull)
  pressure=difficulty(lap)
+ sweepSize=0
+ assignment=newAssignment()
  repairDue=stage===2||stage===4
  shieldDropped=false
  if(hull===0)player.shield=1
@@ -143,9 +147,11 @@ function start(){
 function route(){
  stage++
  if(stage===5){risk=false;sector();return}
- menu('route','<small>VUELTA '+lap+' · SECTOR '+stage+'</small><h2>Elige tu ruta</h2><p>'+sectorMessage()+'</p>',[
- [card({name:'Ruta segura',icon:'path',detail:'Oleadas normales. Conservas tu vida actual.',color:'#69fff3'},0),()=>{risk=false;sector()}],
- [card({name:'Brecha roja',icon:'danger',detail:'Más enemigos y puntos ×2. Al final, elige una cápsula o 1.500 puntos.',color:'#ff8462'},1),()=>{risk=true;sector()}]])
+ menu('route',sectorTrack()+'<h2>Elige tu ruta</h2><p>'+sectorMessage()+'</p>',[
+  [routeButton(false),()=>{risk=false;sector()}],
+  [routeButton(true),()=>{risk=true;sector()}]
+ ])
+ panel.insertAdjacentHTML('beforeend','<p>Los encargos son opcionales. Ambas rutas conservan tu vida y tus módulos.</p>')
 }
 function finish(win){
  if(win)unlock(2)
@@ -180,7 +186,7 @@ function hit(source){
  if(p.hp>1||p.shield)effect("impact",.48,.3)
  strikeRig(motion,source,p)
  if(p.shield){p.shield--;p.safe=.85;p.alarm=.55;burst(p,'#59deff');return}
- p.safe=1.45;p.hp--;p.hurt=.85;burst(p,'#ff7755')
+ p.safe=1.45;p.hp--;onHullLoss();p.hurt=.85;burst(p,'#ff7755')
 }
 function collect(i){
  let p=player
@@ -279,7 +285,7 @@ function update(dt){
  for(let [axis,a,b,c,d,min,max] of [['x','ArrowLeft','KeyA','ArrowRight','KeyD',17,463],['y','ArrowUp','KeyW','ArrowDown','KeyS',158,770]])
  p[axis]=Math.min(max,Math.max(min,p[axis]+dt*[330,390,260][hull]*(!!(keys[c]||keys[d])-!!(keys[a]||keys[b]))))
  advanceRig(motion,p.x,p.y,dt,p)
- systems(dt);updateEscorts(dt)
+ systems(dt);updateEscorts(dt);updateAssignment(dt)
  if(fire<=0){
  effect("laser",.075,.16)
  fire+=(.185/p.rate)/(p.rapid>0?(hull===1&&p.rebufo>0?1.35:1.25):1)
@@ -291,6 +297,7 @@ function update(dt){
  if(spawn<=0&&(stage===5||time<duration)){
  let boss=stage===5,type=boss?3:Math.floor(random()*Math.min(3,stage+lap)),base=boss?240:65+random()*350
  enemies.push({variant:Math.floor(random()*(type===2?2:3)),type,x:base,base,y:-35,age:0,hp:boss?bossHealth():[2,3,6][type]*pressure.armor,cool:(lap===1?1+random():.68+random()*.65)/pressure.fireRate,r:boss?51:type===2?25:17})
+ tagContact(enemies[enemies.length-1])
  spawn=boss?Infinity:Math.max(.44,(risk?.85:1)*(1.16-stage*.12)*(.85+random()*.3)/pressure.density)
  }
  for(let s of shots){
@@ -311,15 +318,18 @@ function update(dt){
  e.y=boss?Math.min(199,e.y+110*dt):e.y+dt*[154,99,75][e.type]
  }
  if(e.cool<=0&&e.y>139&&e.y<730&&distance(e,p)>68)barrage(e,p)
- for(let s of shots)if(s.y>123&&!s.hit.has(e)&&distance(e,s)<e.r+4){s.hit.add(e);if(s.hit.size>=(s.heavy?4:(s.escort||s.radial||p.level<3)?1:2))s.y=-100;e.hp-=shotDamage(s,p);if(e.hp<=0){kills++;if(!boss&&kills%30===0&&drops.length<1&&nextDrop>6)supply(e.x,e.y);score+=Math.round(pressure.points*(boss?3000:(risk?200:100)*(1+e.type)));effect('boom',boss?.6:.22,.13);burst(e,'#ff906e');break}}
+ for(let s of shots)if(s.y>123&&!s.hit.has(e)&&distance(e,s)<e.r+4){s.hit.add(e);if(s.hit.size>=(s.heavy?4:(s.escort||s.radial||p.level<3)?1:2))s.y=-100;e.hp-=shotDamage(s,p);if(e.hp<=0){kills++;onKill(e);if(!boss&&kills%30===0&&drops.length<1&&nextDrop>6)supply(e.x,e.y);score+=Math.round(pressure.points*(boss?3000:(risk?200:100)*(1+e.type)));effect('boom',boss?.6:.22,.13);burst(e,'#ff906e');break}}
  if(e.hp>0&&distance(e,p)<e.r+6){hit(e);if(e.swarm)e.hp=0}
  }
  for(let b of threats){b.x+=b.vx*dt*p.slow*pressure.bulletSpeed;b.y+=b.vy*dt*p.slow*pressure.bulletSpeed;let gap=distance(b,p);if(gap<11){hit(b);b.y=900}else if(gap<34&&!b.near&&b.vx*(p.x-b.x)+b.vy*(p.y-b.y)<=0){b.near=true;p.alarm=.48
+  if(p.safe<=0)objectiveGain('dodge')
   if(hull===1&&p.safe<=0&&p.rebufo<=0&&p.reset<=0){
-   p.rapid=Math.max(p.rapid,2);p.rebufo=2;p.reset=5;noticeInk='#ffcf55';notice='REBUFO';noticeTime=.8
+   p.rapid=Math.max(p.rapid,2);p.rebufo=2;p.reset=5
+   if(!notice.startsWith('+')||noticeTime<=0){noticeInk='#ffcf55';notice='REBUFO';noticeTime=.8}
   }}}
  threats=threats.filter(b=>b.y<810&&b.y>-10&&b.x>-10&&b.x<490)
  shots=shots.filter(s=>s.y>0&&s.y<810&&s.x>-10&&s.x<490);enemies=enemies.filter(e=>e.hp>0&&e.y<840)
+ if(stage!==5&&time>=duration&&!sweepSize)sweepSize=enemies.length
  if(p.hp<=0)finish(false)
  else if(stage===5&&!enemies.some(e=>e.type===3))clearLap();else if(stage!==5&&time>=duration&&!enemies.length)choose()
 }
@@ -415,20 +425,23 @@ function frame(now){
  renderHangar()
  }else{
  landscape()
+ drawAssignment()
  for(let d of drops)drawPickup(d)
  if(player.shield){ctx.strokeStyle='#59deff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(player.x,player.y,31,0,2*pi);ctx.stroke()}
  for(let d of escorts)companion(d.x,d.y,1,d.slot)
  for(let s of shots)if(s.heavy){rect(s.x-3,s.y,6,19,'#dc6dff');rect(s.x-1,s.y,2,16,'#fff9df')}else if(s.radial)disk(s.x,s.y,4,"#d4a2ff");else if(s.escort)disk(s.x,s.y,3,"#87ffad");else rect(s.x-1.5,s.y,3,11,s.guided?'#ffd373':player.level>=3?'#ff89ff':'#78fff3')
  if(mode!=='wreck'&&time<1.8){
  ctx.textAlign='center'
- label(['ÓRBITA AZUL','ASTILLERO','CINTURÓN'][ (stage+lap-2)%3 ],240,337,24)
- label(stage===5?'GUARDIÁN · '+guardianName().toUpperCase():risk?'BRECHA ROJA':'RUTA SEGURA',240,363,15,'#86fff4')
- label('BLINDAJE ×'+factor(lap),240,386,14,'#ffd6a2')
+ const zone=['ÓRBITA AZUL','ASTILLERO','CINTURÓN'][(stage+lap-2)%3]
+ rect(22,300,436,100,'#070d23e8')
+ rect(22,300,436,2,assignment?.color||'#ff788e')
+ label(stage===5?'GUARDIÁN · '+guardianName().toUpperCase():zone+' · '+(risk?'BRECHA ROJA':'RUTA SEGURA'),240,330,21)
+ label(assignment?assignment.action:(lap>3?'Destruye al Guardián para continuar.':'Destruye al Guardián y libera la nave '+lap+'.'),240,358,17,assignment?.color||'#ffb9c2')
+ label(assignment?'OPCIONAL · +'+(assignment.reward===2000?'2.000':'1.000')+' PTS':'BLINDAJE ×'+factor(lap),240,384,15,'#ffdb85')
  ctx.textAlign='left'
  }
- label('DRONES '+escorts.length+' / NV '+player.escortLevel,310,785,14,'#87ffad')
- label(skillStatus()+' · NV '+player.level,16,785,14,colors[hull])
- for(let e of enemies)if(!paintEnemy(e))ship(e.x,e.y,e.r/26,e.type)
+ drawSystems()
+ for(let e of enemies){if(!paintEnemy(e))ship(e.x,e.y,e.r/26,e.type);drawContact(e)}
  ctx.save()
  if(player.safe>0)ctx.globalAlpha=.76+.23*Math.cos(clock*32)
  if(mode!=='wreck')ship(player.x,player.y,.85)
@@ -446,15 +459,7 @@ function frame(now){
   renderPortrait(ctx,hull,p,motion)
   drawCockpitDamage(ctx,p,motion,damage)
  }
- label(pilots[hull].toUpperCase(),136,31,22,tint)
- label('♥ '+p.hp+'/'+p.max,136,59,20,'#ff829a')
- label('VUELTA '+lap,136,85,16)
- label(stage===5?guardianName().toUpperCase():'SECTOR '+stage,136,108,16,'#80defe')
- label(String(score).padStart(6,'0'),270,31,21)
- label(kills+' BAJAS',270,59,16,'#ffdc85')
- let boss=enemies.find(e=>e.type===3)
- rect(0,122,480*(boss?boss.hp/bossHealth():Math.min(1,time/duration)),3,boss?'#ff567a':'#77fff0')
- drawBoosts(p)
+ dashboard(p,tint)
  if(mode==='wreck'){
   ctx.save();ctx.globalAlpha=smooth(.94,1.57,wreck.age)
   rect(0,0,480,800,'#090f24');ctx.restore()
@@ -463,13 +468,13 @@ function frame(now){
  requestAnimationFrame(frame)
 }
 function homeScreen(){
-menu('home','<small>◆ &nbsp; RÉCORD '+String(best).padStart(6,'0')+' &nbsp; ◆</small><h1>NOVA<strong>ECLIPSE</strong></h1>',[['INICIAR PARTIDA',launch],[portrait(hull)+'HANGAR · '+pilots[hull].toUpperCase()+' / '+currentCraft().name.toUpperCase(),hangar],['HISTORIA',briefing],['PLANOS',()=>showPlans()]])
+menu('home','<small>'+iconHTML('score','#ffcd62',false)+' RÉCORD '+String(best).padStart(6,'0')+'</small><h1>NOVA<strong>ECLIPSE</strong></h1>',[['INICIAR PARTIDA',launch],[portrait(hull)+'HANGAR · '+pilots[hull].toUpperCase()+' / '+currentCraft().name.toUpperCase(),hangar],[iconHTML('book','#ffd290',false)+'HISTORIA',briefing],[iconHTML('grid','#77fff0',false)+'PLANOS',()=>showPlans()]])
  panel.querySelectorAll('button')[1].className='roster'
  const links=document.createElement('nav')
  links.className='homeLinks'
  links.append(...Array.from(panel.querySelectorAll('button')).slice(2))
  panel.append(links)
-panel.insertAdjacentHTML('beforeend','<p>Arrastra para moverte o usa WASD<br>Recoge cápsulas · P para pausar</p>')
+panel.insertAdjacentHTML('beforeend','<p>Escolta al convoy · Rescata 3 transportes<br>Arrastra o usa WASD · P para pausar</p>')
 }
 function openGallery(){
  if(location.hash==='#planos')showPlans(0)

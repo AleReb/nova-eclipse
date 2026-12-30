@@ -4,21 +4,21 @@ section.choice,section.paused,section.route{gap:3cqw;background:linear-gradient(
 .choice button:hover,.route button:hover,.choice button:focus-visible,.route button:focus-visible{border-color:#87fff1;background:#243059}
 .choice button span,.route button span,.guide span{display:block;font:500 3.42cqw/1.24 Arial;color:#ced8f2}
 .choice b,.route b,.guide b{font:bold 3.8cqw/1.15 monospace;color:white;display:block;margin-bottom:.8cqw}
-.choice svg,.route svg,.guide svg{flex:none;width:10.5cqw;height:10.5cqw}
+.choice .pixelIcon,.route .pixelIcon,.guide .pixelIcon{flex:none;width:10.5cqw;height:10.5cqw}
 kbd{margin-left:auto;color:#91a6c9;font:bold 3cqw monospace}
 .loadout{display:flex;justify-content:center;width:95%;gap:1.2cqw;margin:.7cqw 0}
 .loadout>div{display:grid;justify-items:center;gap:.8cqw;min-width:11.6cqw;font:bold 2.8cqw monospace;color:#e0ecff}
-.loadout svg{width:9cqw;height:9cqw}
+.loadout .pixelIcon{width:9cqw;height:9cqw}
 .loadout span{white-space:nowrap}
 .guide{display:grid;width:88%;gap:2.4cqw;padding:3cqw 0;border-block:1px solid #354467}
 .guide>div{display:flex;align-items:center;text-align:left;gap:3cqw}
-.guide svg{height:9cqw;width:9cqw}
+.guide .pixelIcon{height:9cqw;width:9cqw}
 .guide b{font-size:3.55cqw}
 .paused p,.choice p,.route p{font:500 3.5cqw/1.35 Arial;color:#d7def8}
 #pause,#sound{padding:0;display:grid;place-items:center;width:11%;height:5.9%;right:2.4%;top:1.35%;border:1px solid #495d88;border-radius:1cqw}
 #sound{top:8%}
 #pause[hidden],#sound[hidden]{display:none}
-#sound svg,#pause svg{width:5cqw;height:5cqw;fill:currentColor}
+#sound .pixelIcon,#pause .pixelIcon{width:5cqw;height:5cqw;fill:currentColor}
 .guide p{width:100%;color:#a9bfe3;font-size:3.1cqw}
 .guide kbd{white-space:nowrap}
 .guide kbd:empty{display:none}
@@ -28,6 +28,6 @@ kbd{margin-left:auto;color:#91a6c9;font:bold 3cqw monospace}
  display:grid;place-items:center;flex:none;width:11cqw;height:10cqw;padding:0;
  border:1px solid #3c506e;border-radius:1cqw;box-shadow:none;background:#172441;color:#c3e3ff
 }
-.guide .listen svg{width:5.5cqw;height:5.5cqw}
+.guide .listen .pixelIcon{width:5.5cqw;height:5.5cqw}
 .guide .listen:is(:hover,:focus-visible,.playing){background:#76ffe8;color:#061026}
 .guide .listen:focus-visible{outline:2px solid white}
