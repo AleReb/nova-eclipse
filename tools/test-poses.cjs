@@ -77,20 +77,20 @@ for(const [pilot,speed] of [330,390,260].entries()){
   const peak=(samples,key)=>Math.max(...samples.map(v=>Math.abs(v[key])))
   const start=move(1,0,1),swing=peak(start,0)
   peaks.push(swing)
-  assert(Math.min(...start.map(v=>v[0]))< -10)
-  assert(peak(start,3)>3&&peak(start,10)>1.5,'Lumbar travel missing')
-  assert(start.findIndex(v=>Math.abs(v[3])>1)<start.findIndex(v=>Math.abs(v[0])>7))
+  assert(Math.min(...start.map(v=>v[0]))< -7&&swing<12,'Ordinary starts should stay in the gentle range')
+  assert(peak(start,3)>2.4&&peak(start,10)>1.3,'Lumbar travel missing')
+  assert(start.findIndex(v=>Math.abs(v[3])>1)<start.findIndex(v=>Math.abs(v[0])>.6*swing))
   assert(peak(start,12)>.2,'Hair follow-through missing')
   assert(Math.abs(start.at(-1)[0])<.1&&m.cell===2,'Cruise must settle')
   const reverse=move(-1,0,1)
-  assert(Math.max(...reverse.map(v=>v[0]))>swing+1)
+  assert(Math.max(...reverse.map(v=>v[0]))>Math.max(14,1.5*swing),'Hard reversal lost its snap')
   const stop=move(0,0,1)
-  assert(Math.min(...stop.map(v=>v[0]))< -9)
+  assert(Math.min(...stop.map(v=>v[0]))< -7&&peak(stop,0)<1.08*swing,'Ordinary stop feels like a reversal')
   assert(peak(move(1,0,1,intact,.6),0)<swing*.7,'Gentle ramp too abrupt')
   move(0,0,1)
   const up=move(0,-1,1),brake=move(0,0,1)
   assert(Math.min(...up.map(v=>v[1]))< -4)
-  assert(Math.max(...brake.map(v=>v[1]))>6)
+  assert(Math.max(...brake.map(v=>v[1]))>4.5&&peak(brake,1)<10)
   for(const x of [-1,1])for(const y of [-1,1]){
    const diagonal=move(x,y,1)
    assert(diagonal.some(v=>v[0]*x< -5&&v[1]*y>2))
@@ -103,12 +103,17 @@ for(const [pilot,speed] of [330,390,260].entries()){
   const restored=move(0,0,2)
   assert(Math.abs(restored.at(-1)[1])<.1)
   assert(m.breathing-before-fast<fast)
-  const states=new Set()
+  // Check the actual travel between frames, including the breath wrap.
+  let last=api.breathFrame(m),changes=0
   for(let i=0;i<hz*4;i++){
    api.advanceRig(m,m.x,m.y,dt)
-   states.add(api.breathFrame(m,pilot))
+   const next=api.breathFrame(m)
+   if(Math.abs(next.chest-last.chest)>1e-7)changes++
+   assert(Math.abs(next.chest-last.chest)<4.1*dt,'Breathing skipped a frame')
+   assert(Math.abs(next.lag-last.lag)<4.2*dt,'Suit jumped during inhale')
+   last=next
   }
-  assert.equal(states.size,72)
+  assert(changes>hz*3,'Breathing cadence below the display refresh rate')
   // Striking a leaning pilot adds momentum without teleporting any joint.
   move(1,0,.13)
   const atHit=api.poseJoints(m)

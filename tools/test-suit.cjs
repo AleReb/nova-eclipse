@@ -16,7 +16,10 @@ for(const pilot of [0,1,2]){
    }
    return frames
   }
-  const left=shift(-330,0,1),right=shift(330,0,1),up=shift(0,-330,1),down=shift(0,330,1),stop=shift(0,0,1)
+  const speed=[330,390,260][pilot]
+  const left=shift(-speed,0,1),right=shift(speed,0,1)
+  shift(0,0,1)
+  const up=shift(0,-speed,1),down=shift(0,speed,1),stop=shift(0,0,1)
   rig.strikeRig(m,{vx:48,vy:140},{shield:0})
   const hit=shift(0,0,1)
   rig.strikeRig(m,{vx:48,vy:140},{shield:1})
@@ -25,9 +28,13 @@ for(const pilot of [0,1,2]){
   const peakTime=hit.findIndex(pair=>pair[0][1]===Math.min(...hit.map(k=>k[0][1])))
   assert((peakTime+1)*dt>=.06&&(peakTime+1)*dt<=.14,'Abrupt impact')
   if(hz>=60)assert(Math.abs(hit[0][0][1])<.8,'First hit frame too large')
-  assert(left.some(s=>s[0][1]<s[1][1]-.3))
+  assert(left.some(s=>s[0][1]<s[1][1]-.2))
   assert(right.some(s=>s[0][1]>s[1][1]+.3))
-  assert(up.some(s=>s[0][1]>1.7)&&up.some(s=>s[0][1]<-.4),'Vertical rebound missing')
+  const travel=(segment,k)=>Math.max(...segment.map(s=>Math.abs(s[0][k])))
+  assert(travel(left,0)<.7&&travel(right,0)>1.7,'Lateral response lost its dynamic range')
+  assert(travel(up,1)<1.2&&travel(up,1)>.7,'Routine vertical travel out of range')
+  assert(down.some(s=>s[0][1]<-3)&&down.some(s=>s[0][1]>.35),'Vertical reversal lost its rebound')
+  assert(up.every(s=>s[0][1]>-.2),'Excessive bounce on a regular start')
   assert(hit.some(s=>s[0][1]<=-3)&&hit.some(s=>s[0][1]>=1))
   assert(shield.every(s=>Math.abs(s[0][1])<=2))
   for(let n=0;n<1000;n++){

@@ -32,11 +32,13 @@ function suitImpulse(m,x,y){
 }
 // Sample the same substeps as the spine. The difference in angular speed
 // produces secondary motion when the torso decelerates or reverses.
-function advanceSupports(m,h){
+function advanceSupports(m,h,intensity){
  const profile=suitResponse[m.pilot]
  const {frequency,travel,transfer}=profile
- const drag=12.9+(profile.drag-12.9)*smooth(.18,.34,m.hitAge)
- const feed=1-Math.exp(-h/.044),release=1-Math.exp(-h/transfer)
+ const calm=1-intensity
+ const drag=12.9+(profile.drag-12.9)*smooth(.18,.34,m.hitAge)+calm*9.2
+ const response=travel*(1-.34*calm)
+ const feed=1-Math.exp(-h/(.044+.025*calm)),release=1-Math.exp(-h/transfer)
  const dx=(Math.tanh(m.telemetry.vx/245)-m.loadX)*feed
  const dy=(Math.tanh(m.telemetry.vy/245)-m.loadY)*feed
  m.loadX+=dx;m.loadY+=dy
@@ -50,8 +52,8 @@ function advanceSupports(m,h){
   const side=s.side,rate=frequency*(1+side*.018)
   const pushX=-79*dx+side*11*dy-2.65*dr
   const pushY=-95*dy+23*Math.abs(dx)-side*30*dx-3.0*dp-side*1.65*dr
-  s.vx+=travel*pushX+release*s.hitX-h*(rate*rate*s.x+1.14*drag*s.vx+side*linkX)
-  s.vy+=travel*pushY+release*s.hitY-h*(rate*rate*s.y+drag*s.vy+side*linkY)
+  s.vx+=response*pushX+release*s.hitX-h*(rate*rate*s.x+1.14*drag*s.vx+side*linkX)
+  s.vy+=response*pushY+release*s.hitY-h*(rate*rate*s.y+drag*s.vy+side*linkY)
   s.hitX*=1-release;s.hitY*=1-release
   s.x+=s.vx*h;s.y+=s.vy*h
  }
@@ -65,7 +67,7 @@ function sampleSupports(m){
 }
 function panelTravel(value,limit){
  const size=Math.abs(value),knee=limit*.75
- if(size<.015)return 0
+ if(size<.035)return value*smooth(.015,.035,size)
  if(size<=knee)return value
  return Math.sign(value)*(knee+(limit-knee)*Math.tanh((size-knee)/(limit-knee)))
 }
@@ -80,7 +82,7 @@ const flightProfiles=[
 function jointState(){return {x:0,y:0,vx:0,vy:0,hitX:0,hitY:0}}
 function createRig(pilot=0){
  return {pilot,loadX:0,loadY:0,lastRoll:0,lastPitch:0,supports:[createSupport(-1),createSupport(1)],
-  x:240,y:660,vx:0,vy:0,bank:0,pitch:0,elapsed:0,hitAge:1,
+  x:240,y:660,vx:0,vy:0,bank:0,pitch:0,elapsed:0,hitAge:1,surge:0,
   cell:restCell,viewAge:1,shielded:false,
   telemetry:{vx:0,vy:0,ax:0,ay:0,jx:0,jy:0},
   lumbar:jointState(),chest:jointState(),head:jointState(),hair:jointState(),
@@ -125,7 +127,10 @@ function advanceBody(m,vx,vy,dt,damage){
  const count=Math.ceil(dt*240),h=dt/count
  const speedMix=1-Math.exp(-h/.032),accelMix=1-Math.exp(-h/.082)
  const jerkMix=1-Math.exp(-h/.055)
+ const cruise=[330,390,260][m.pilot]
+ const attack=1-Math.exp(-h/.016),release=1-Math.exp(-h/.22)
  for(let i=0;i<count;i++){
+  m.hitAge+=h
   const dvx=(vx-s.vx)*speedMix,dvy=(vy-s.vy)*speedMix
   s.vx+=dvx;s.vy+=dvy
   const dax=(dvx/h-s.ax)*accelMix,day=(dvy/h-s.ay)*accelMix
@@ -133,20 +138,31 @@ function advanceBody(m,vx,vy,dt,damage){
   s.jx+=(dax/h-s.jx)*jerkMix;s.jy+=(day/h-s.jy)*jerkMix
   // Screen right pushes the pilot left. Flight toward the top presses
   // her back into the seat. Braking pitches her forward into the harness.
-  const load=(a,j)=>a/2110+.105*Math.tanh(j/42000)
+  // Compare the filtered acceleration to a single full-speed start.
+  // A reversal at speed produces roughly twice that acceleration. Ease
+  // into the stronger response quickly, then let it settle gradually.
+  const change=.15*Math.hypot(s.ax,s.ay)/cruise
+  const surge=smooth(1.29,1.85,change)
+  m.surge+=(surge-m.surge)*(surge>m.surge?attack:release)
+  const impact=1-smooth(.18,.40,m.hitAge)
+  const intensity=1-(1-m.surge)*(1-impact)
+  const calm=1-intensity
+  const load=(a,j)=>a/2110+(.018+.087*intensity)*Math.tanh(j/42000)
   const x=-load(s.ax,s.jx),y=load(s.ay,s.jy)
-  const factor=f.gain/Math.pow(1+(x*x+y*y)**2,.25)
+  const factor=f.gain*(1-.30*calm)/Math.pow(1+(x*x+y*y)**2,.25)
   const roll=x*factor,nod=y*factor
   m.fatigue+=(damage-m.fatigue)*(1-Math.exp(-h/.23))
   m.stress+=(Math.min(1,Math.hypot(roll,nod)+.65*Math.exp(-m.hitAge*6))-m.stress)*(1-Math.exp(-h/.26))
   const slump=m.fatigue*m.fatigue
-  followJoint(lumbar,roll,nod+.10*slump,24*f.rate,f.damping,h)
-  followJoint(chest,.77*lumbar.x+.32*roll,.77*lumbar.y+.32*nod+.13*slump,21*f.rate,f.damping,h)
-  advanceSupports(m,h)
-  followJoint(head,.76*chest.x+.16*roll,.90*chest.y+.16*nod+.16*slump,22*f.rate,.81,h)
-  followJoint(hair,head.x,head.y,f.hair,.62,h)
+  const rate=f.rate*(1-.115*calm),damping=f.damping+.12*calm
+  followJoint(lumbar,roll,nod+.10*slump,24*rate,damping,h)
+  followJoint(chest,.77*lumbar.x+.32*roll,.77*lumbar.y+.32*nod+.13*slump,21*rate,damping,h)
+  advanceSupports(m,h,intensity)
+  followJoint(head,.76*chest.x+.16*roll,.90*chest.y+.16*nod+.16*slump,22*rate,.81+.10*calm,h)
+  followJoint(hair,head.x,head.y,f.hair,.62+.16*calm,h)
   const lift=smooth(.18,.96,.68*head.y+.32*hair.y)
-  m.crestLift+=Math.max(-6*h,Math.min(6*h,lift-m.crestLift))
+  const limit=(3.5+2.5*intensity)*h
+  m.crestLift+=Math.max(-limit,Math.min(limit,(lift-m.crestLift)*(1-Math.exp(-h/(.016+.023*calm)))))
   m.breathing+=(1+.65*m.fatigue+.28*m.stress)*h/f.breath
   m.blinkClock+=h*(1+.5*m.fatigue)
  }
@@ -154,7 +170,7 @@ function advanceBody(m,vx,vy,dt,damage){
 }
 function advanceRig(m,x,y,dt,p){
  if(dt<=0)return
- m.elapsed+=dt;m.hitAge+=dt
+ m.elapsed+=dt
  const blend=1-Math.exp(-dt/.032)
  const clamp=v=>Math.max(-760,Math.min(760,v))
  const vx=clamp((x-m.x)/dt),vy=clamp((y-m.y)/dt)
@@ -261,20 +277,14 @@ const features=[
   [48,56,59,55,54,64]
  ],
 ]
-// The chest leads the chin, while the harness follows with less travel.
-// Sample the whole breath instead of holding each drawing for a third
-// of a second. Preserve the short inhale and the pilot-specific cadence.
-const breathCount=72
-const breathCycle=Array.from({length:breathCount},(_,i)=>{
- const phase=i/breathCount
- const lift=delay=>smooth(.015+delay,.385+delay,phase)-smooth(.43+delay,.94+delay,phase)
- return {chest:3*lift(0),chin:2*lift(.05),belt:lift(.025),
-  lag:.78*(smooth(.01,.20,phase)-smooth(.20,.41,phase)
-           -smooth(.43,.66,phase)+smooth(.66,.95,phase))}
-})
-function breathFrame(m,index){
- const t=m.breathing%1
- return breathCycle[Math.floor(t*breathCount)]
+// Evaluate a continuous breath at the current time. Its slope is zero
+// at the ends of both phases, including the wrap to the next inhale.
+function breathFrame(m){
+ const phase=m.breathing%1
+ const lift=delay=>smooth(.012+delay,.402+delay,phase)-smooth(.42+delay,.946+delay,phase)
+ const chest=lift(0),follow=lift(.047)
+ return {chest:2.6*chest,chin:1.75*follow,belt:.88*lift(.025),
+  lag:3.35*(chest-follow)}
 }
 const facePaint=[
  ['#ffb580','#f17c52','#58dfff'],

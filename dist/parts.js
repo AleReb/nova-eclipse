@@ -279,7 +279,7 @@ function panelPose(pose,vest,breath,support){
 function drawSuit(g,kit,m,pose,breath){
  const vest=kit.suit,[x,y,a]=pose.torso,[u,v]=vest.anchor
  g.save()
- g.translate(Math.round(x*3)/3,Math.round(y*3)/3)
+ g.translate(x,y)
  g.rotate(a)
  g.translate(-u,-v)
  g.drawImage(vest.image,0,0)
@@ -422,7 +422,7 @@ function buildKit(index){
 // head and torso. Relative motion is absorbed by the overlapping joints.
 function placePart(g,art,x,y,angle=0,px=0,py=0){
  g.save()
- g.translate(Math.round(x*3)/3,Math.round(y*3)/3)
+ g.translate(x,y)
  if(angle)g.rotate(angle)
  g.drawImage(art,-px,-py)
  g.restore()
@@ -435,7 +435,9 @@ function getSegments(index,m,breath){
  const points=poseJoints(m),neutral=joints[index][restCell]
  const spec=flightKits[index]
  const [hx,hy,ha,cx,cy,ca]=points
- const lift=4.3*Math.tanh(Math.max(0,-m.chest.y)*1.5)
+ // Ease out of the neutral pose without a vertical velocity step.
+ const lean=Math.max(0,-m.chest.y)
+ const lift=4.3*Math.tanh((lean<.12?lean*lean/.24:lean-.06)*1.5)
  const torso=[cx-3,cy-6-breath.chest-lift,ca,neutral[3]-3,neutral[4]-6]
  const [x,y,angle,ox,oy]=torso
  const collar=rotatePoint(...spec.neck,ox,oy,x,y,angle)
@@ -499,7 +501,7 @@ function drawHead(g,kit,index,m,pose,row,blink){
  // The crown is tucked inside the hair at rest. Keep the base of
  // each lock covered even at the maximum forward pitch.
  const rise=m.crestLift
- if(rise>0){
+ if(rise>.001){
   const depth=[22,24,34][index]+[24,20,14][index]*rise
   const [u,v]=rotatePoint(.52*pose.points[12],-depth,0,0,hx,hy,angle)
   placePart(g,kit.crest,u,v,angle+.024*pose.points[12],54,0)
@@ -528,14 +530,18 @@ function drawBraid(g,kit,pose,m){
  placePart(g,kit.braid,x,y,bend,73,39)
  placePart(g,kit.tie,u,v,bend-.04*swing,8,7)
 }
-// Resolve fractional pivots on a three-times native grid. Only the final
-// cockpit tile is reduced for the HUD. No face or pose crossfades.
-let pilotStage
+// Resolve each transform only once. Keep the source pixels crisp on the
+// intermediate surface and sample the finished portrait in a single pass.
+// Close-ups use two samples per output axis, the HUD uses three.
+const pilotStages=new Map()
 function drawPilot(ctx,index,m,row,blink){
  const kit=buildKit(index),breath=breathFrame(m,index),pose=getSegments(index,m,breath)
- const g=pilotStage??(pilotStage=partCanvas(342))
- g.clearRect(0,0,342,342)
- g.save();g.scale(3,3);g.translate(3,6)
+ const resolution=ctx.canvas.width===342?6:3
+ const size=portraitSize*resolution
+ if(!pilotStages.has(size))pilotStages.set(size,partCanvas(size))
+ const g=pilotStages.get(size)
+ g.clearRect(0,0,size,size)
+ g.save();g.scale(resolution,resolution);g.translate(3,6)
  drawArm(g,kit,pose,0)
  drawArm(g,kit,pose,1)
  const [cx,cy]=pose.torso
@@ -549,7 +555,8 @@ function drawPilot(ctx,index,m,row,blink){
  drawHead(g,kit,index,m,pose,row,blink)
  g.restore()
  ctx.save()
- ctx.imageSmoothingEnabled=ctx.canvas.width===480
+ ctx.imageSmoothingEnabled=true
+ ctx.imageSmoothingQuality=resolution===6?'low':'medium'
  ctx.drawImage(g.canvas,0,0,114,114)
  ctx.restore()
 }
