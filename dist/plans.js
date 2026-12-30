@@ -180,6 +180,7 @@ function drawPartsView(demo){
  placePart(c,vest.image,0,78,0,54,67)
  placePart(c,vest.collars[3],0,63,0,19,14)
  for(const [side,art] of vest.layers.entries())placePart(c,art,side?3:-3,85,0,54,67)
+ placePart(c,vest.center,0,85,0,54,67)
  placePart(c,kit.waist,0,125,0,55,81)
  placePart(c,kit.hem,0,153,0,54,103)
  for(const [i,arm] of kit.arms.entries()){
@@ -416,6 +417,14 @@ function drawRigGuide(c,rig){
   c.strokeStyle='#78fff1';c.lineWidth=.75;c.stroke()
   for(const [u,v] of chain){c.fillStyle='#10152d';c.fillRect(u-1.6,v-1.6,3.2,3.2);c.fillStyle='#ffe565';c.fillRect(u-1,v-1,2,2)}
  }
+ // Instrument the two moving panels using the same local points as
+ // the flight renderer. The center guide stays on the fixed harness.
+ const vest=buildKit(rig.pilot).suit
+ const trace=rig.supports.map(s=>{
+  const [x,y,a,u,v]=panelPose(pose,vest,breathFrame(rig,rig.pilot),s)
+  return rotatePoint(u+10*s.side,v-7,u,v,x,y,a)
+ })
+ line([trace[0],pose.torso,trace[1]])
  line([pose.waist,pose.torso,pose.collar,pose.head])
  line([left.lower,left.elbow,left.upper,pose.collar,right.upper,right.elbow,right.lower])
  c.restore()

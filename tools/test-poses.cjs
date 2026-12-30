@@ -14,12 +14,15 @@ function checkParts(pilot,m){
  assert(pose.neckFrame>=0&&pose.neckFrame<5)
  assert(Math.abs(distance(pose.collar,pose.torso)-distance(spec.neck,pose.torso.slice(3)))<1e-8)
  const transform=([x,y,angle,px,py],u,v)=>api.rotatePoint(u,v,px,py,x,y,angle)
+ const attachments=[]
  for(const support of m.supports){
   const panel=api.panelPose(pose,{anchor:[55,78]},api.breathFrame(m,pilot),support)
+  attachments.push(panel)
   assert(distance(panel,pose.torso)<2.4)
-  assert.equal(panel[2],pose.torso[2])
+  assert(Math.abs(panel[2]-pose.torso[2])<=.065,'Excessive panel roll')
   assert(Math.abs(distance(transform(panel,42,63),transform(panel,54,79))-20)<1e-8)
  }
+ assert(distance(...attachments)<1.15,'Center seam stretched')
  const [ax,ay]=transform(pose.waist,55,spec.waist[1]-13)
  const [bx,by]=transform(pose.torso,pose.torso[3],pose.torso[4]+2)
  assert(ay<=by+1,'Waist insert too short')

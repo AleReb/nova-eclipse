@@ -21,9 +21,9 @@ strong{color:#ff7757;text-shadow:0 .6cqw #be294c,0 1.1cqw #350e28}
 .home button:first-of-type{background:#ff704d;box-shadow:0 .8cqw #91213c;color:#160f21;font-style:italic}
 .home button:first-of-type:hover{background:#ffac67}
 #sound,#pause{border:1px solid #45718c;color:#b0f8ff;background:#121934}
-</style><link rel="stylesheet" href="mission.css"><link rel="stylesheet" href="arsenal.css"><link rel="stylesheet" href="hangar.css"><link rel="stylesheet" href="plans.css?v=25">
+</style><link rel="stylesheet" href="mission.css"><link rel="stylesheet" href="arsenal.css"><link rel="stylesheet" href="hangar.css"><link rel="stylesheet" href="plans.css?v=26">
 <main><canvas width=480 height=800></canvas><button id=pause hidden aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg></button><button id="sound" hidden aria-label="Activar o silenciar audio">♫</button><section></section></main>
-<script src="arsenal.js"></script><script src="mission.js"></script><script src="title.js"></script><script src="pilot.js?v=25"></script><script src="parts.js?v=25"></script><script src="cockpit.js"></script><script src="ships.js"></script><script src="wreck.js"></script><script src="plans.js?v=25"></script><script>
+<script src="arsenal.js"></script><script src="mission.js"></script><script src="title.js"></script><script src="pilot.js?v=26"></script><script src="parts.js?v=26"></script><script src="cockpit.js"></script><script src="ships.js"></script><script src="wreck.js"></script><script src="plans.js?v=26"></script><script>
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),panel=document.querySelector('section'),pauseButton=document.querySelector('#pause'),random=Math.random,pi=Math.PI
 ctx.imageSmoothingEnabled=false
 let mode='home',player,enemies,shots,threats,particles=[],stage,score,time,spawn,fire,clock=0,best=0,drag,keys={},last=0

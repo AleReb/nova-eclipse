@@ -22,7 +22,12 @@ for(const pilot of [0,1,2]){
   rig.strikeRig(m,{vx:48,vy:140},{shield:1})
   const shield=shift(0,0,1)
   for(const sequence of [left,right,up,down,stop,hit,shield])assert(sequence.at(-1).flat().every(n=>n===0))
-  assert(left.some(s=>s[0][1]!==s[1][1]))
+  const peakTime=hit.findIndex(pair=>pair[0][1]===Math.min(...hit.map(k=>k[0][1])))
+  assert((peakTime+1)*dt>=.06&&(peakTime+1)*dt<=.14,'Abrupt impact')
+  if(hz>=60)assert(Math.abs(hit[0][0][1])<.8,'First hit frame too large')
+  assert(left.some(s=>s[0][1]<s[1][1]-.3))
+  assert(right.some(s=>s[0][1]>s[1][1]+.3))
+  assert(up.some(s=>s[0][1]>1.7)&&up.some(s=>s[0][1]<-.4),'Vertical rebound missing')
   assert(hit.some(s=>s[0][1]<=-3)&&hit.some(s=>s[0][1]>=1))
   assert(shield.every(s=>Math.abs(s[0][1])<=2))
   for(let n=0;n<1000;n++){

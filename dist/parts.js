@@ -215,11 +215,22 @@ function buildSuit(index,kit){
  const fabric=partCanvas()
  fabric.drawImage(kit.chest,0,0)
  const anchor=closures[index][restCell].slice(0,2)
+ const fastener=partCanvas(),[u,v]=anchor
+ fastener.drawImage(kit.chest,u-2,v-13,4,17,u-2,v-13,4,17)
  const panels=panelCuts[index].map((edge,side)=>{
   const patch=cutSprite(index,restCell,edge)
   const g=patch.getContext('2d')
   g.globalCompositeOperation='destination-in'
   g.drawImage(kit.chest,0,0)
+  // A few collar pixels in Vera's old cut belong to the stationary
+  // collar. Do not carry them down with the moving section.
+  if(index===1){
+   const rim=g.getImageData(39,57,30,3)
+   for(let i=0;i<rim.data.length;i+=4){
+    if(rim.data[i]<110||rim.data[i]<rim.data[i+2])rim.data[i+3]=0
+   }
+   g.putImageData(rim,39,57)
+  }
   const backing=partCanvas()
   backing.drawImage(patch,0,0)
   backing.globalCompositeOperation='source-in'
@@ -229,26 +240,41 @@ function buildSuit(index,kit){
   const [skin,shade]=facePaint[index]
   const top=index===0?61:57
   backing.fillStyle=shade
-  backing.fillRect(0,0,108,top+6)
+  backing.fillRect(u-13,0,26,top+11)
   backing.fillStyle=skin
-  backing.fillRect(0,0,108,top+2)
+  backing.fillRect(u-12,0,24,top+5)
+  // Feather only the backing colors underneath the panel in three
+  // inked steps. The original trim moves with the foreground.
+  const fold=[['#241a44','#382958','#554878'],['#130f25','#211335','#312449'],['#18092c','#250d42','#431762']][index]
+  for(let j=0;j<3;j++){
+   backing.fillStyle=fold[j]
+   backing.fillRect(0,v+2+j,108,1)
+  }
   fabric.drawImage(backing.canvas,0,0)
   return patch
  })
+ // Carry the skin tone across the center under the moving seam.
+ fabric.fillStyle=facePaint[index][0]
+ fabric.fillRect(u-4,v-14,8,4)
+ fabric.fillStyle=facePaint[index][1]
+ fabric.fillRect(u-3,v-10,6,4)
  // Shorten the backing at the lip. A collar sprite above it hides the
  // original straight edge on both sides of the neck.
  const top=[45,44,42][index]
  fabric.clearRect(0,0,108,top+3)
- return {image:fabric.canvas,anchor,layers:panels,
+ return {image:fabric.canvas,anchor,layers:panels,center:fastener.canvas,
   collars:Array.from({length:7},(_,step)=>collarCel(index,step)),top}
 }
+// The pivot stays close to the central fastening. Turning a rigid panel
+// around that point lets the outside follow a wider arc than the seam.
 function panelPose(pose,vest,breath,support){
  const [x,y,a]=pose.torso,[u,v]=vest.anchor
- // The harness follows a shared load. Only a fraction of the local
- // difference is free to travel, keeping the two edges at the zip together.
- const dx=.37*support.frameX
- const dy=.395*support.frameY+.5*breath.lag
- return [...rotatePoint(dx,dy,0,0,x,y,a),a,u,v]
+ const tx=support.frameX,ty=support.frameY
+ const lift=.64*breath.lag-.17*breath.chest
+ const dx=.43*tx
+ const dy=panelTravel(.44*ty+lift,2.04)
+ const angle=.065*Math.tanh((.029*tx+support.side*(.0135*ty+.023*lift))/.065)
+ return [...rotatePoint(dx,dy,0,0,x,y,a),a+angle,u,v]
 }
 function drawSuit(g,kit,m,pose,breath){
  const vest=kit.suit,[x,y,a]=pose.torso,[u,v]=vest.anchor
@@ -260,11 +286,16 @@ function drawSuit(g,kit,m,pose,breath){
  const center=kit.spec.neck[0]
  const tilt=Math.round(3+3*Math.tanh(m.chest.y*1.7))
  g.drawImage(vest.collars[tilt],center-19,vest.top-6)
+ let seamX=0,seamY=0,roll=0
  for(const [i,art] of vest.layers.entries()){
-  const [px,py]=panelPose(pose,vest,breath,m.supports[i])
+  const [px,py,pa]=panelPose(pose,vest,breath,m.supports[i])
   const [dx,dy]=rotatePoint(px,py,x,y,0,0,-a)
-  placePart(g,art,dx,dy)
+  placePart(g,art,u+dx,v+dy,pa-a,u,v)
+  seamX+=dx*.5;seamY+=dy*.5;roll+=(pa-a)*.5
  }
+ // Overlap the two inner hems with the original inked fastening. The
+ // lower end meets the fixed strip on the abdomen throughout recoil.
+ placePart(g,vest.center,u+seamX,v+seamY,roll,u,v)
  g.restore()
 }
 // Back locks have their own sprites so that goggles, eyes and bangs
@@ -272,7 +303,7 @@ function drawSuit(g,kit,m,pose,breath){
 function windLocks(index){
  const outlines=index===0?[
   [46,9,78,9,78,39,60,39,47,33],
-  [24,5,60,5,59,32,40,39,24,39]
+  [24,17,41,17,48,12,60,5,59,32,40,39,24,39]
  ]:[
   [55,6,108,2,108,53,90,53,74,39,60,36,54,23],
   [6,5,55,4,52,31,32,40,23,53,6,53]
@@ -283,24 +314,51 @@ function windLocks(index){
   return keepConnected(art,[x,21,x,21])
  })
 }
+// Keep the same silhouette and accessories in every direction. Replace
+// just the features inside the hairline, registered to the eyes. The
+// forehead, microphone and earrings stay in the outside layer.
+function faceWindows(index,heads){
+ const [l,t,r,b]=features[index][restCell],x=(l+r)/2,y=(t+b)/2
+ const edge=[
+  [-12,-4,-7,-7,-4,-3,0,1,2,-5,9,-7,12,-4,11,4,6,10,3,13,-4,13,-10,7],
+  [-9,3,-3,2,3,2,7,3,6,7,4,11,-4,11,-8,7],
+  [-12,-7,-6,-6,0,-5,8,-7,12,-5,11,3,6,10,4,13,-5,13,-11,6]
+ ][index]
+ return heads.map((head,cell)=>{
+  if(cell===restCell||cell<5||cell===8)return heads[restCell]
+  const patch=partCanvas()
+  const [lx,ly,rx,ry]=features[index][cell]
+  const ex=(lx+rx)/2,ey=(ly+ry)/2
+  const corners=edge.map((n,i)=>n+(i%2?ey:ex))
+  const detail=cutSprite(index,cell,corners)
+  patch.drawImage(heads[restCell],0,0)
+  patch.globalCompositeOperation='source-atop'
+  placePart(patch,detail,x,y,Math.atan2(b-t,r-l)-Math.atan2(ry-ly,rx-lx),ex,ey)
+  return patch.canvas
+ })
+}
+// Locks slide out from behind the temples. Both pieces stay attached
+// through zero roll, so a reversal never flips the visible sprite.
 function drawLocks(g,kit,index,m,pose){
  const [x,y,angle]=pose.head
- const roll=.63*m.head.x+.37*m.hair.x
- const reach=smooth(.12,.96,Math.abs(roll))
- if(reach===0)return
- const side=roll<0?1:-1
+ const roll=.47*m.head.x+.53*m.hair.x
  const short=index===0
- const tip=side*(10+(short?27:43)*reach)
- const outer=short?(side>0?72:30):(side>0?101:6)
- const pivotY=short?31:29
- g.save()
- g.translate(x,y);g.rotate(angle)
- // Keep the inner seam below the crown, including on a backward nod.
- g.beginPath();g.moveTo(0,-12);g.lineTo(side*15,-19)
- g.lineTo(side*28,-36);g.lineTo(side*68,-36)
- g.lineTo(side*68,33);g.lineTo(0,13);g.closePath();g.clip()
- placePart(g,kit.locks[side>0?0:1],tip,-4-4*reach+pose.points[13],.05*pose.points[12],outer,pivotY)
- g.restore()
+ const travel=short?19:28
+ const lift=4*m.crestLift+1.5*Math.tanh(m.hair.y)
+ for(const side of [-1,1]){
+  const reach=smooth(.04,.92,-side*roll)
+  const tip=side*((short?15:21)+travel*reach)
+  const outer=short?(side>0?72:30):(side>0?101:6)
+  const pivotY=short?30:28
+  g.save()
+  g.translate(x,y);g.rotate(angle)
+  g.beginPath();g.moveTo(0,-11);g.lineTo(side*14,-17)
+  g.lineTo(side*29,-33);g.lineTo(side*68,-33)
+  g.lineTo(side*68,33);g.lineTo(0,11);g.closePath();g.clip()
+  const flutter=.028*pose.points[12]+.027*side*lift
+  placePart(g,kit.locks[side>0?0:1],tip,-3-3*reach-lift+.46*pose.points[13],flutter,outer,pivotY)
+  g.restore()
+ }
 }
 function buildKit(index){
  if(assembledKits.has(index))return assembledKits.get(index)
@@ -332,13 +390,14 @@ function buildKit(index){
   if(index===1&&cell===2)head.getContext('2d').clearRect(85,9,23,7)
   kit.heads.push(keepConnected(head,features[index][cell]))
  }
+ kit.views=faceWindows(index,kit.heads)
  if(index!==2)kit.locks=windLocks(index)
  // Isolate just the crest of the deep nod, excluding the rim of
  // Vera's goggles and the lower braid on Nyx's right.
  const crestEdges=[
-  [0,0,108,0,108,35,79,35,65,32,44,32,31,35,0,34],
-  [0,0,108,0,108,31,75,31,66,27,46,27,31,31,0,30],
-  [22,10,48,10,54,15,70,22,76,34,74,40,26,40]
+  [31,0,66,0,68,17,65,25,60,30,48,28,41,21,35,20,31,18],
+  [19,0,98,0,95,21,89,18,79,18,76,22,63,27,44,27,34,24,24,22],
+  [36,10,48,10,54,15,70,22,76,33,63,34,59,39,46,38,36,30]
  ]
  kit.crest=keepConnected(cutSprite(index,8,crestEdges[index]),[50,24,58,24])
  for(let side=0;side<2;side++){
@@ -429,41 +488,43 @@ function drawArm(g,kit,pose,side){
  placePart(g,parts.sleeve,...arm.lower)
 }
 function headView(index,cell){
- if(index!==2&&cell<5)return restCell
- return cell===8?7:cell
+ return cell<5?restCell:cell===8?7:cell
 }
 function drawHead(g,kit,index,m,pose,row,blink){
- const [hx,hy,angle]=pose.head
- // Keep a single face through lateral motion. The pose still controls
- // gaze, neck, hair and the rotation relative to the seat.
- const cell=headView(index,m.cell)
+ const [hx,hy,angle]=pose.head,cell=headView(index,m.cell)
+ const [l,t,r,b]=features[index][restCell]
+ const ex=(l+r)/2,ey=(t+b)/2
+ const eyeAngle=Math.atan2(b-t,r-l)
  if(kit.locks)drawLocks(g,kit,index,m,pose)
- const [lx,ly,rx,ry]=features[index][cell]
- const ex=(lx+rx)/2,ey=(ly+ry)/2
- const rotation=angle-Math.atan2(ry-ly,rx-lx)
- // The hair continues to settle even after the face leaves the nod.
+ // The crown is tucked inside the hair at rest. Keep the base of
+ // each lock covered even at the maximum forward pitch.
  const rise=m.crestLift
  if(rise>0){
-  const depth=[26,26,36][index]+[25,23,20][index]*rise
-  const [u,v]=rotatePoint(0,-depth,0,0,hx,hy,angle)
-  placePart(g,kit.crest,u,v,angle,54,0)
+  const depth=[22,24,34][index]+[24,20,14][index]*rise
+  const [u,v]=rotatePoint(.52*pose.points[12],-depth,0,0,hx,hy,angle)
+  placePart(g,kit.crest,u,v,angle+.024*pose.points[12],54,0)
  }
  const face=kit.face
  face.clearRect(0,0,108,108)
- face.drawImage(kit.heads[cell],0,0)
- face.save();face.globalCompositeOperation='source-atop';face.translate(-3,-6)
- drawFace(face,index,cell,row,blink)
+ // Reaction sprites have their own eyelids and mouth. Stamp them at
+ // native integer coordinates before the one rotation into seat space.
+ const reacting=row>0
+ face.drawImage(kit.views[reacting||blink?restCell:cell],0,0)
+ face.save()
+ face.globalCompositeOperation='source-atop'
+ face.translate(-3,-6)
+ drawFace(face,index,restCell,row,blink)
  face.restore()
- placePart(g,face.canvas,hx,hy,rotation,ex,ey)
+ placePart(g,face.canvas,hx,hy,angle-eyeAngle,ex,ey)
 }
 function drawBraid(g,kit,pose,m){
  const [hx,hy,angle]=pose.head
  const lean=smooth(.2,.95,m.head.y)
- const [x,y]=rotatePoint(18-lean,7-11*lean,0,0,hx,hy,angle)
+ const [x,y]=rotatePoint(17-lean,6-3*lean,0,0,hx,hy,angle)
  const swing=pose.points[12]
- const bend=angle*.36-.082*swing+.018*(hx-53)+.055*pose.points[13]-.08*Math.tanh(pose.points[13])
+ const bend=angle*.42-.091*swing+.012*(hx-53)+.04*pose.points[13]
  const [u,v]=rotatePoint(85,65,73,39,x,y,bend)
- placePart(g,kit.tail,u,v,bend-.09*swing,85,69)
+ placePart(g,kit.tail,u,v,bend-.117*swing+.032*pose.points[13],85,68)
  placePart(g,kit.braid,x,y,bend,73,39)
  placePart(g,kit.tie,u,v,bend-.04*swing,8,7)
 }

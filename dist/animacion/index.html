@@ -32,7 +32,7 @@ th{color:#ffe3b9;background:#121e37}small{font-size:15px;display:block;color:#bd
 <body><main>
 <header><a href="./">NOVA <em>ECLIPSE</em></a><a href="./#pilotos">Probar maniobras</a></header>
 <h1>Movimiento en cabina</h1>
-<p>Observa la cintura cuando la nave cambia de dirección. El cinturón queda sujeto al asiento. El abdomen inicia el giro, el pecho lo sigue y la cabeza tarda un poco más en recuperar el equilibrio.</p>
+<p>Sigue el cierre del traje cuando la nave cambia de dirección. La cintura inicia el giro y el pecho lo acompaña con un breve retraso. Los mechones y la trenza terminan de moverse cuando la cabeza ya se está estabilizando.</p>
 <div class="grid">
 <figure><canvas width="342" height="342" aria-label="Mika durante la maniobra"></canvas><figcaption>Mika</figcaption></figure>
 <figure><canvas width="342" height="342" aria-label="Vera durante la maniobra"></canvas><figcaption>Vera</figcaption></figure>
@@ -41,6 +41,8 @@ th{color:#ffe3b9;background:#121e37}small{font-size:15px;display:block;color:#bd
 <div class="bar"><div><span id="status">Preparando cabinas</span><div id="counter"></div></div><div class="controls"><button id="pause">Pausa</button><button id="step">+1 cuadro</button><button id="impact">Impacto</button></div></div>
 <small>Las tres pilotos siguen la misma secuencia a media velocidad. Usa <strong>+1 cuadro</strong> para detenerla y avanzar 1/60 de segundo. Pulsa <strong>Impacto</strong> en cualquier maniobra para comparar la reacción en las tres cabinas.</small>
 <h2>Qué se corrigió</h2>
+<p><strong>Pecho y respiración.</strong> Cada lado describe un arco corto alrededor del cierre. La respiración continúa durante los giros. La intensidad y la duración del rebote dependen de la maniobra y del ajuste del traje de cada piloto.</p>
+<p><strong>Cabello.</strong> Las expresiones cambian dentro del mismo contorno del rostro. Mika y Vera conservan sus mechones a ambos lados del giro. La trenza de Nyx pivota detrás de la oreja y la punta sigue el movimiento del primer tramo.</p>
 <p><strong>Inercia.</strong> La simulación mide el desplazamiento de la nave en dos ejes. Filtra la aceleración y sus cambios bruscos para que el arrastre táctil no produzca sacudidas continuas. Si la nave acelera a la derecha, la piloto se desplaza inicialmente hacia la izquierda. A velocidad constante recupera la postura.</p>
 <p><strong>Frenada e inversión.</strong> Al avanzar, la espalda se apoya en el asiento. Al frenar, el torso se inclina hacia el arnés. Una inversión conserva el impulso anterior. Dos órdenes opuestas simultáneas se cancelan en ese eje. Si la nave ya se desplazaba, se ve la frenada.</p>
 <p><strong>Diagonales e impactos.</strong> La inclinación y la flexión se calculan juntas. Un golpe suma un impulso a la postura actual. El escudo reduce ese impulso. Con daño persistente, la postura se encorva y aumenta el ritmo respiratorio. Una reparación permite recuperar la postura gradualmente.</p>
@@ -57,9 +59,9 @@ th{color:#ffe3b9;background:#121e37}small{font-size:15px;display:block;color:#bd
 <p>En <a href="./#pilotos">Pilotos</a>, pulsa <strong>Ver piezas</strong> para ver los cortes. <strong>Ver poses</strong> combina cinco inclinaciones laterales y cinco posiciones de avance y retroceso. Toca una de las 25 casillas para ampliarla. Pulsa <strong>Reanudar</strong> para volver al vuelo. La animación en partida calcula los estados intermedios y conserva las 72 fases de respiración.</p>
 <p>La cadencia de dibujo depende del dispositivo. El cálculo del movimiento se divide en intervalos de hasta 1/240 de segundo. En las pruebas a 30, 60, 120 y 240 Hz, el desplazamiento máximo de la cabeza durante el arranque varió menos de 0,2 píxeles en cada piloto.</p>
 <h2>Cómo comprobarlo</h2>
-<p>En <a href="./#pilotos">Pilotos</a>, elige <strong>Inversión</strong> y activa <strong>Articulaciones</strong>. Compara el recorrido con <strong>Giro suave</strong>. Luego prueba <strong>Diagonal</strong> y pulsa <strong>Impacto</strong> con y sin escudo. También puedes arrastrar la nave para improvisar una maniobra y pausar en cualquier postura.</p>
+<p>En <a href="./#pilotos">Pilotos</a>, elige <strong>Inversión</strong> y activa <strong>Articulaciones</strong>. Los dos puntos a los lados del cierre muestran el movimiento del pecho. Compara el recorrido con <strong>Giro suave</strong>. Luego prueba <strong>Diagonal</strong> y pulsa <strong>Impacto</strong> con y sin escudo. También puedes arrastrar la nave para improvisar una maniobra y pausar en cualquier postura.</p>
 </main>
-<script src="pilot.js?v=25"></script><script src="parts.js?v=25"></script><script src="cockpit.js"></script>
+<script src="pilot.js?v=26"></script><script src="parts.js?v=26"></script><script src="cockpit.js"></script>
 <script>
 const avatars=new Image()
 avatars.src='pixels/crew.png'

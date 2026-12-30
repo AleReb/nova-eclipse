@@ -11,50 +11,56 @@ function smooth(lo,hi,x){
  const t=Math.max(0,Math.min(1,(x-lo)/(hi-lo)))
  return t*t*(3-2*t)
 }
-// Filter the flight load separately from the stick. Switching art should
-// never kick the suspension, even at a turn or during a hit.
+// Relative motion in the seat's local frame, in native portrait pixels.
+// Each side has a spring, a soft limit, and a shared load at the sternum.
 const suitResponse=[
- {frequency:20.4,drag:17.6,travel:.95},
- {frequency:21.6,drag:16.8,travel:1},
- {frequency:19.5,drag:18.1,travel:.91}
+ {frequency:19.3,drag:15.9,travel:1,transfer:.036},
+ {frequency:21.0,drag:16.5,travel:1.04,transfer:.032},
+ {frequency:17.5,drag:15.5,travel:.89,transfer:.043}
 ]
-function createSupport(){
- return {x:0,y:0,vx:0,vy:0,frameX:0,frameY:0}
+function createSupport(side){
+ return {side,x:0,y:0,vx:0,vy:0,hitX:0,hitY:0,frameX:0,frameY:0}
 }
 function suitImpulse(m,x,y){
  const length=Math.hypot(x,y)||1
- const sideForce=x/length,vertical=y/length
- const scale=m.shielded ? .31 : 1
- for(const [i,s] of m.supports.entries()){
-  const side=i*2-1
-  s.vx-=scale*(57*sideForce+side*10)
-  s.vy-=scale*(125*vertical+54*Math.abs(sideForce)+30*side*sideForce)
+ const lateral=x/length,vertical=y/length
+ const force=m.shielded ? .30 : 1
+ for(const s of m.supports){
+  s.hitX-=force*(61*lateral+s.side*6*Math.abs(vertical))
+  s.hitY-=force*(128*vertical+47*Math.abs(lateral)+29*s.side*lateral)
  }
 }
-function advanceSupports(m,dt){
- const {frequency,drag:steadyDrag,travel}=suitResponse[m.pilot]
- const drag=13.6+(steadyDrag-13.6)*smooth(.19,.34,m.hitAge)
- const targetX=Math.tanh(m.vx/245),targetY=Math.tanh(m.vy/245)
- const steps=Math.ceil(dt*240),h=dt/steps,follow=1-Math.exp(-h/.055)
+// Sample the same substeps as the spine. The difference in angular speed
+// produces secondary motion when the torso decelerates or reverses.
+function advanceSupports(m,h){
+ const profile=suitResponse[m.pilot]
+ const {frequency,travel,transfer}=profile
+ const drag=12.9+(profile.drag-12.9)*smooth(.18,.34,m.hitAge)
+ const feed=1-Math.exp(-h/.044),release=1-Math.exp(-h/transfer)
+ const dx=(Math.tanh(m.telemetry.vx/245)-m.loadX)*feed
+ const dy=(Math.tanh(m.telemetry.vy/245)-m.loadY)*feed
+ m.loadX+=dx;m.loadY+=dy
+ const roll=5.8*Math.tanh(m.chest.vx/5.8),pitch=5.8*Math.tanh(m.chest.vy/5.8)
+ const dr=roll-m.lastRoll,dp=pitch-m.lastPitch
+ m.lastRoll=roll;m.lastPitch=pitch
  const [left,right]=m.supports
- for(let k=0;k<steps;k++){
-  const dx=(targetX-m.loadX)*follow,dy=(targetY-m.loadY)*follow
-  m.loadX+=dx;m.loadY+=dy
-  const linkX=110*(right.x-left.x)+5*(right.vx-left.vx),linkY=76*(right.y-left.y)+4*(right.vy-left.vy)
-  for(let i=0;i<2;i++){
-   const s=m.supports[i],side=2*i-1
-   const rate=frequency*(1+side*.019)
-   const pushX=-72*dx+side*10*dy
-   const pushY=-102*dy+28*Math.abs(dx)-side*30*dx
-   s.vx+=travel*pushX-h*(rate*rate*s.x+1.15*drag*s.vx+side*linkX)
-   s.vy+=travel*pushY-h*(rate*rate*s.y+drag*s.vy+side*linkY)
-   s.x+=s.vx*h;s.y+=s.vy*h
-  }
- }
- // Ease into the travel limits instead of reflecting velocity off a stop.
+ const linkX=128*(right.x-left.x)+6*(right.vx-left.vx)
+ const linkY=68*(right.y-left.y)+3.6*(right.vy-left.vy)
  for(const s of m.supports){
-  s.frameX=panelTravel(.75*s.x+.125*(left.x+right.x),2)
-  s.frameY=panelTravel(.81*s.y+.095*(left.y+right.y),4)
+  const side=s.side,rate=frequency*(1+side*.018)
+  const pushX=-79*dx+side*11*dy-2.65*dr
+  const pushY=-95*dy+23*Math.abs(dx)-side*30*dx-3.0*dp-side*1.65*dr
+  s.vx+=travel*pushX+release*s.hitX-h*(rate*rate*s.x+1.14*drag*s.vx+side*linkX)
+  s.vy+=travel*pushY+release*s.hitY-h*(rate*rate*s.y+drag*s.vy+side*linkY)
+  s.hitX*=1-release;s.hitY*=1-release
+  s.x+=s.vx*h;s.y+=s.vy*h
+ }
+}
+function sampleSupports(m){
+ const [left,right]=m.supports
+ for(const s of m.supports){
+  s.frameX=panelTravel(.76*s.x+.12*(left.x+right.x),2)
+  s.frameY=panelTravel(.84*s.y+.08*(left.y+right.y),4)
  }
 }
 function panelTravel(value,limit){
@@ -73,7 +79,7 @@ const flightProfiles=[
 ]
 function jointState(){return {x:0,y:0,vx:0,vy:0,hitX:0,hitY:0}}
 function createRig(pilot=0){
- return {pilot,loadX:0,loadY:0,supports:[createSupport(),createSupport()],
+ return {pilot,loadX:0,loadY:0,lastRoll:0,lastPitch:0,supports:[createSupport(-1),createSupport(1)],
   x:240,y:660,vx:0,vy:0,bank:0,pitch:0,elapsed:0,hitAge:1,
   cell:restCell,viewAge:1,shielded:false,
   telemetry:{vx:0,vy:0,ax:0,ay:0,jx:0,jy:0},
@@ -136,6 +142,7 @@ function advanceBody(m,vx,vy,dt,damage){
   const slump=m.fatigue*m.fatigue
   followJoint(lumbar,roll,nod+.10*slump,24*f.rate,f.damping,h)
   followJoint(chest,.77*lumbar.x+.32*roll,.77*lumbar.y+.32*nod+.13*slump,21*f.rate,f.damping,h)
+  advanceSupports(m,h)
   followJoint(head,.76*chest.x+.16*roll,.90*chest.y+.16*nod+.16*slump,22*f.rate,.81,h)
   followJoint(hair,head.x,head.y,f.hair,.62,h)
   const lift=smooth(.18,.96,.68*head.y+.32*hair.y)
@@ -160,7 +167,7 @@ function advanceRig(m,x,y,dt,p){
  m.bank+=weight*(m.vx*f-m.bank);m.pitch+=weight*(m.vy*f-m.pitch)
  const damage=p?.max?Math.max(0,Math.min(1,1-p.hp/p.max)):0
  advanceBody(m,vx,vy,dt,damage)
- advanceSupports(m,dt)
+ sampleSupports(m)
 }
 function expressionRow(p){
  if(p.hurt>0)return 2

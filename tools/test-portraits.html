@@ -8,12 +8,15 @@
 <script src="parts.js"></script>
 <pre>Checking the cockpit sprites…</pre>
 <script>
+// Append ?stress to run the damaged-cockpit route with rapid reversals.
+const stress=new URLSearchParams(location.search).has("stress")
 const size=114,area=size*size
 const visited=new Uint8Array(area),queue=new Int32Array(area)
 const sequence=[
  [1,0,25],[-1,0,36],[0,0,32],[0,1,27],[0,-1,40],[0,0,34],
  [-1,-1,22],[1,1,38],[0,0,28],[0,0,40],[-1,1,18],[1,-1,18],[0,0,38]
 ]
+const route=stress?Array.from({length:80},(_,k)=>[1.5*Math.sin(k*1.73),1.4*Math.cos(k*1.04),10]):sequence
 // Count opaque pixels outside the largest 8-connected component.
 // Diagonal ink strokes count as attached. Do not wrap at the row edge.
 function countLoose(data){
@@ -47,21 +50,34 @@ async function checkPortraits(){
  const results=[]
  for(const [index,speed] of [330,390,260].entries()){
   const rig=createRig(index),failures=[]
+  // Hold all joints fixed. Every expression must keep the original
+  // head silhouette, even when the source drawing has a different haircut.
+  const kit=buildKit(index)
+  const alpha=art=>art.getContext('2d').getImageData(0,0,108,108).data
+  const reference=alpha(kit.heads[restCell])
+  for(const [cell,view] of kit.views.entries()){
+   const ink=alpha(view)
+   for(let j=3;j<ink.length;j+=4)if(ink[j]!==reference[j]){
+    failures.push({cell,error:'Hairline changed with expression'})
+    break
+   }
+  }
   let frame=0
-  for(const [x,y,n] of sequence){
+  for(const [x,y,n] of route){
    for(let i=0;i<n;i++,frame++){
-    if(frame===282||frame===326)strikeRig(rig,{vx:140,vy:160},{shield:0})
-    advanceRig(rig,rig.x+x*speed/60,rig.y+y*speed/60,1/60,{hp:100,max:100})
+    if(stress?frame%109===0:frame===282||frame===326)strikeRig(rig,{vx:140,vy:160},{shield:0})
+    advanceRig(rig,rig.x+x*speed/60,rig.y+y*speed/60,1/60,{hp:stress?30:100,max:100})
     g.clearRect(0,0,size,size)
-    drawPilot(g,index,rig,0,false)
+    drawPilot(g,index,rig,stress?Math.floor(frame/21)%6:0,stress&&frame%31<3?1:0)
     const loose=countLoose(g.getImageData(0,0,size,size).data)
     if(loose)failures.push({frame,cell:rig.cell,loose})
    }
   }
   results.push({pilot:['Mika','Vera','Nyx'][index],frames:frame,failures})
+  await new Promise(requestAnimationFrame)
  }
  document.querySelector('pre').textContent=JSON.stringify(results,null,2)
- if(results.some(test=>test.failures.length||test.frames!==396))throw new Error('Silhouette regression')
+ if(results.some(test=>test.failures.length||test.frames!==(stress?800:396)))throw new Error('Silhouette regression')
 }
 checkPortraits().catch(error=>{document.querySelector('pre').textContent+='\n'+error.message;throw error})
 </script>
