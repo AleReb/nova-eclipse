@@ -77,7 +77,7 @@ const modules=[
  {icon:'core',name:'Plasma',detail:'+12 % de daño. Guía los tiros laterales.',color:'#ec9dff'},
  {icon:'magnet',name:'Imán',detail:'Atrae cápsulas desde el doble de distancia.',color:'#88ffd4'},
  {icon:'slow',name:'Intercepción',detail:'Reduce un 8 % la velocidad de las balas.',color:'#9cbaff'},
- {icon:'cannon',name:'Artillería',detail:'Añade un cañón. Con tres, los disparos atraviesan un blanco.',color:'#ff958d'},
+ {icon:'cannon',name:'Artillería',detail:'Sube un nivel. En nivel 3, el disparo atraviesa un blanco.',color:'#ff958d'},
  {icon:'drone',name:'Escolta',detail:'Añade un tercer dron de apoyo.',color:'#8af7af'}
 ]
 function configure(){
@@ -136,7 +136,7 @@ function pause(){
   const status=amount?(index===2?'ACTIVO':Math.ceil(amount)+' s'):''
   return '<div>'+iconHTML(item.icon,item.color)+'<div><b>'+item.name+'</b><span>'+item.detail+'</span></div><kbd style="color:'+item.color+'">'+status+'</kbd></div>'
  }).join('')
- menu('paused','<small>VUELTA '+lap+' · SECTOR '+stage+'</small><h2>Pausa</h2><p>'+pilots[hull]+' · '+crew[hull].ability+'<br>'+crew[hull].skill+'</p>'+inventory()+'<div class="guide">'+guide+'<p>Ráfaga y Nova se reemplazan entre sí.</p></div><p>Blindaje enemigo ×'+factor(lap)+' · '+kills+' bajas</p>',[['CONTINUAR',play]])
+ menu('paused','<small>VUELTA '+lap+' · SECTOR '+stage+'</small><h2>Pausa</h2><p>'+pilots[hull]+' / '+currentCraft().name+' · '+crew[hull].ability+'<br>'+crew[hull].skill+'</p>'+inventory()+'<div class="guide">'+guide+'<p>Ráfaga y Nova se reemplazan entre sí.</p></div><p>Blindaje enemigo ×'+factor(lap)+' · '+kills+' bajas</p>',[['CONTINUAR',play]])
 }
 function barrage(e,p){
  const boss=e.type===3

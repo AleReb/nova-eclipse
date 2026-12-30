@@ -12,18 +12,7 @@ section.hangar,section.story{gap:2.6cqw;background:linear-gradient(160deg,#10142
 .hangar nav button{display:flex;flex:1;gap:1.3cqw;align-items:center;color:#a4afcf;border:1px solid #343a56;text-transform:uppercase;font:bold 3.3cqw monospace;letter-spacing:0;box-shadow:none}
 .hangar nav button[aria-pressed=true]{color:var(--pilot);border-color:var(--pilot);background:#222841}
 .hangar nav .face{width:11cqw;height:11cqw}
-.hangar .identity{display:flex;gap:4cqw;align-items:center}
-.identity .face{width:43cqw;height:43cqw;outline:1px solid var(--pilot);outline-offset:-1px}
-.identity h2{font-size:7.2cqw;line-height:1.05;color:#fff5e4;margin:1.5cqw 0}
-.identity .designation,.health,.talent b,.hangar small,.story small,.radio b{font:bold 3.3cqw/1.2 monospace;color:var(--pilot);letter-spacing:.25cqw;text-transform:uppercase}
-.identity .designation{font-size:4cqw}
-.identity .health{margin-top:3cqw;letter-spacing:0}
 .hangar p,.story p{font:500 3.75cqw/1.32 Arial,sans-serif;color:#e0e4f8}
-.hangar .bio{margin:3cqw 0}
-.hangar .talent{background:#151b35;border-left:3px solid var(--pilot);padding:2.5cqw 3cqw}
-.hangar .talent b{padding:0}
-.talent p{margin-top:.7cqw}
-.hangar .badge{font-size:3.2cqw;margin-top:2.6cqw;color:#b5beda}
 .hangar button.selectPilot,.story button:first-of-type{display:block;text-align:center;box-shadow:none;background:var(--pilot,#ff8359);font:bold 3.6cqw monospace;color:#0a1020;width:88%;padding:3cqw}
 .hangar button.selectPilot:hover,.story button:first-of-type:hover{background:white}
 .story .scene{width:100%;height:50cqw;background:linear-gradient(transparent 74%,#0e1127),url(convoy.png) center 48%/cover}

@@ -67,27 +67,3 @@ function launch(){
  if(seen)start()
  else briefing()
 }
-function pilotSelect(index=hull){
- const person=crew[index],ink=colors[index],hp=[5,3,8][index]+Number(index===0&&ranks[index]>0)
- const badge=ranks[index]===2?perks[index]+' · Cañón doble':ranks[index]?perks[index]+' · Vence al Guardián para obtener el cañón doble':'Supera el sector 2 para obtener '+perks[index].toLowerCase()+'.'
- menu('hangar','<small>HANGAR &nbsp; / &nbsp; 0'+(index+1)+' DE 03</small>'+
- '<article><div class="identity">'+portrait(index)+'<div><div class="designation">'+fleet[index]+'</div><h2>'+person.name+'</h2><p>'+person.role+'</p><div class="health">♥ '+hp+' &nbsp;·&nbsp; '+classes[index]+'</div></div></div>'+
- '<p class="bio">'+person.bio+'</p><div class="talent"><b>'+person.ability+'</b><p>'+person.skill+'</p></div><p class="badge">'+badge+'</p></article>',[])
- panel.style.setProperty('--pilot',ink)
- const roster=document.createElement('nav')
- roster.setAttribute('aria-label','Pilotos')
- for(let i=0;i<3;i++){
-  const button=document.createElement('button')
-  button.innerHTML=portrait(i)+pilots[i]
-  button.setAttribute('aria-pressed',String(i===index))
-  button.onclick=()=>pilotSelect(i)
-  roster.append(button)
- }
- panel.insertBefore(roster,panel.querySelector('article'))
- const confirm=document.createElement('button'),cancel=document.createElement('button')
- confirm.className='selectPilot'
- confirm.textContent='ELEGIR A '+pilots[index].toUpperCase()
- confirm.onclick=()=>{hull=index;try{localStorage.novaHull=hull}catch{}homeScreen()}
- cancel.textContent='VOLVER';cancel.className='cancel';cancel.onclick=homeScreen
- panel.append(confirm,cancel)
-}

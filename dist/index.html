@@ -21,9 +21,9 @@ strong{color:#ff7757;text-shadow:0 .6cqw #be294c,0 1.1cqw #350e28}
 .home button:first-of-type{background:#ff704d;box-shadow:0 .8cqw #91213c;color:#160f21;font-style:italic}
 .home button:first-of-type:hover{background:#ffac67}
 #sound,#pause{border:1px solid #45718c;color:#b0f8ff;background:#121934}
-</style><link rel="stylesheet" href="mission.css"><link rel="stylesheet" href="arsenal.css">
+</style><link rel="stylesheet" href="mission.css"><link rel="stylesheet" href="arsenal.css"><link rel="stylesheet" href="hangar.css">
 <main><canvas width=480 height=800></canvas><button id=pause hidden aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg></button><button id="sound" hidden aria-label="Activar o silenciar audio">♫</button><section></section></main>
-<script src="arsenal.js"></script><script src="mission.js"></script><script src="title.js"></script><script src="pilot.js"></script><script>
+<script src="arsenal.js"></script><script src="mission.js"></script><script src="title.js"></script><script src="pilot.js"></script><script src="ships.js"></script><script>
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),panel=document.querySelector('section'),pauseButton=document.querySelector('#pause'),random=Math.random,pi=Math.PI
 let mode='home',player,enemies,shots,threats,particles=[],stage,score,time,spawn,fire,clock=0,best=0,drag,keys={},last=0
 try{best=+localStorage.novaBest||0}catch{}
@@ -93,7 +93,7 @@ function sector(){
 time=spawn=fire=0;enemies=[];shots=[];threats=[];player.x=240;player.y=660;player.safe=1;deployEscorts();play()}
 let hull=0,risk=false,unlocked=[]
 
-const fleet=['Vector','Aguja','Bastión']
+
 const pilots=['Mika','Vera','Nyx']
 const colors=['#74fff2','#ffbc66','#ff9fe9']
 const classes=['Equilibrada','Rápida','Potente']
@@ -103,7 +103,7 @@ try{ranks=JSON.parse(localStorage.novaRanks||'[0,0,0]');hull=Number(localStorage
 function portrait(i){return '<i class="face" style="--pos:'+i*50+'%"></i>'}
 function unlock(level){
  if(ranks[hull]>=level)return
- ranks[hull]=level;unlocked.push(level===1?perks[hull]:'Cañón doble inicial')
+ ranks[hull]=level;unlocked.push(level===1?perks[hull]:'Artillería inicial de nivel 2')
  try{localStorage.novaRanks=JSON.stringify(ranks)}catch{}
 }
 function hangar(){pilotSelect(hull)}
@@ -128,17 +128,17 @@ function finish(win){
 }
 function skillStatus(){
  if(hull===0)return player.shield?'CUSTODIA':'SIN ESCUDO'
- if(hull===1)return player.rebufo>0?'REBUFO':player.reset>0?'ESPERA '+Math.ceil(player.reset)+'s':'AGUJA'
+ if(hull===1)return player.rebufo>0?'REBUFO':player.reset>0?'ESPERA '+Math.ceil(player.reset)+'s':currentCraft().name.toUpperCase()
  return 'RUPTURA '+(player.salvo%5)+'/5'
 }
 pauseButton.onclick=pause
 onblur=()=>{keys={};if(mode==='play')pause();else quiet()}
 onkeydown=e=>{keys[e.code]=true;if(e.repeat)return
  if(e.code==='Escape'&&['hangar','story'].includes(mode)){homeScreen();return}
- if(mode==='hangar'&&e.code==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();panel.querySelector('.selectPilot').click();return}
+ if(mode==='hangar'){navigateHangar(e);return}
  if(e.code==='Enter'&&e.target.tagName==='BUTTON')return
  if(['Escape','KeyP'].includes(e.code))pause()
- else if(['choice','route','hangar','choice swap'].includes(mode))panel.querySelectorAll('button')[Number(e.key)-1]?.click()
+ else if(['choice','route','choice swap'].includes(mode))panel.querySelectorAll('button')[Number(e.key)-1]?.click()
  else if(e.code==='Enter'&&mode!=='play'){e.preventDefault();panel.querySelector('button').click()}}
 onkeyup=e=>keys[e.code]=false
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]}
@@ -214,15 +214,16 @@ function clearLap(){
 }
 function distance(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
 let escorts=[]
+function escortSpacing(){return Math.max(33,currentCraft().span*.425+14)}
 function deployEscorts(){
  escorts=[-1,1,0].slice(0,player.escortLevel===2?3:2).map((slot,i)=>({
- slot,x:player.x+slot*35,y:player.y+12*Math.abs(slot),cool:i*.09
+ slot,x:player.x+slot*escortSpacing(),y:player.y+12*Math.abs(slot),cool:i*.09
  }))
 }
 function updateEscorts(dt){
  for(let d of escorts){
  let n=Math.abs(d.slot)
- let offset=Math.sign(d.slot)*(n*33+4*Math.sin(clock*3))
+ let offset=Math.sign(d.slot)*(n*escortSpacing()+4*Math.sin(clock*3))
  let x=player.x+offset
  let folded=x<11||x>469
  if(folded)x=player.x+Math.sign(offset)*6
@@ -256,9 +257,7 @@ function update(dt){
  p.salvo++
  const heavy=hull===2&&p.salvo%5===0
  if(heavy&&noticeTime<=0){noticeInk='#df9ffc';notice='RUPTURA';noticeTime=.45}
- function shoot(offset,vx){shots.push({heavy,x:p.x+offset,y:p.y-15,vx,wing:vx!==0,guided:vx!==0&&p.guidance,hit:new Set()})}
- for(let i=0;i<p.level;i++)shoot((i-(p.level-1)/2)*11,0)
- for(let i=1;i<=p.wings;i++){shoot(i*10,i*90);shoot(-i*10,-i*90)}
+ firePrimary(p,heavy)
  }
  if(spawn<=0&&(stage===5||time<duration)){
  let boss=stage===5,type=boss?3:Math.floor(random()*Math.min(3,stage+lap)),base=boss?240:65+random()*350
@@ -283,7 +282,7 @@ function update(dt){
  e.y=boss?Math.min(199,e.y+110*dt):e.y+dt*[154,99,75][e.type]
  }
  if(e.cool<=0&&e.y>139&&e.y<730&&distance(e,p)>68)barrage(e,p)
- for(let s of shots)if(s.y>123&&!s.hit.has(e)&&distance(e,s)<e.r+4){s.hit.add(e);if(s.hit.size>=(s.heavy?4:(s.escort||s.radial||p.level<3)?1:2))s.y=-100;e.hp-=s.escort?.66:s.radial?.8:(s.heavy?2:1)*p.power*(s.wing?.24:[0,1,.625,.49][p.level]);if(e.hp<=0){kills++;if(!boss&&kills%30===0&&drops.length<1&&nextDrop>6)supply(e.x,e.y);score+=Math.round(pressure.points*(boss?3000:(risk?200:100)*(1+e.type)));effect('boom',boss?.6:.22,.13);burst(e,'#ff906e');break}}
+ for(let s of shots)if(s.y>123&&!s.hit.has(e)&&distance(e,s)<e.r+4){s.hit.add(e);if(s.hit.size>=(s.heavy?4:(s.escort||s.radial||p.level<3)?1:2))s.y=-100;e.hp-=s.escort?.66:s.radial?.8:(s.heavy?2:1)*p.power*(s.wing?.24:s.weight*[0,1,.625,.49][p.level]);if(e.hp<=0){kills++;if(!boss&&kills%30===0&&drops.length<1&&nextDrop>6)supply(e.x,e.y);score+=Math.round(pressure.points*(boss?3000:(risk?200:100)*(1+e.type)));effect('boom',boss?.6:.22,.13);burst(e,'#ff906e');break}}
  if(e.hp>0&&distance(e,p)<e.r+6){hit(e);if(e.swarm)e.hp=0}
  }
  for(let b of threats){b.x+=b.vx*dt*p.slow*pressure.bulletSpeed;b.y+=b.vy*dt*p.slow*pressure.bulletSpeed;let gap=distance(b,p);if(gap<11){hit(b);b.y=900}else if(gap<34&&!b.near&&b.vx*(p.x-b.x)+b.vy*(p.y-b.y)<=0){b.near=true;p.alarm=.48
@@ -307,7 +306,8 @@ const sprites=[
 const atlas=new Image(),textures=[]
 const bounds=[[305,90,205,168],[1210,263,136,165],[259,435,300,165],
  [342,616,133,116],[737,616,202,116],[1187,608,176,126],
- [228,747,361,245],[650,747,375,245],[1080,747,396,245]]
+ [228,747,361,245],[650,747,375,245],[1080,747,396,245],
+ [1145,89,260,168],[766,264,145,163],[1114,436,322,165]]
 atlas.onload=()=>{
  for(let [x,y,w,h] of bounds){
  const tile=document.createElement('canvas')
@@ -334,6 +334,11 @@ function companion(x,y,size,slot){
  ctx.restore()
 }
 function ship(x,y,scale,enemy=-1,variant=0){
+ if(enemy<0){
+  const craft=currentCraft(),title=scale>1
+  const width=title?Math.min(236,217*craft.span/58):craft.span*scale
+  if(drawCraft(ctx,craft,x,y,width,title?Math.sin(clock*1.9)*.3:motion.bank,title?0:motion.pitch,clock))return
+ }
  let index=enemy<0?hull:enemy===3?8:enemy===2?6+variant:3+variant
  let tile=textures[index]
  if(tile){
@@ -391,16 +396,23 @@ function frame(now){
  let home=['home','hangar','story'].includes(mode),g=ctx.createRadialGradient(240,340,30,240,340,470)
  g.addColorStop(0,home?'#bf457c':risk?'#631735':'#262052');g.addColorStop(.5,'#211746');g.addColorStop(1,'#06091d');rect(0,0,480,800,g)
  for(let [x,y,r] of stars)rect(x,(y+clock*r*22)%800,r,r,'#c5ceff99')
- if(home){
+ if(home&&mode!=='hangar'){
  ctx.shadowColor='#ff614f';ctx.shadowBlur=40;disk(240,363,123,'#ffac61');ctx.shadowBlur=0;disk(240,358,121,'#180f32')
  for(let i=0;i<12;i++)rect(105,386+i*10,270,i*.65,'#23143e')
  skyline()
  speedLines(ctx,clock,.8,Math.sin(clock*.5)*.38,'#ffb578')
  traces(ctx,0,0,480,146,clock,'#ff6e5c')
  traces(ctx,0,615,480,185,clock,'#83e7ff')
- for(let i of [-1,1])for(let j=0;j<3;j++)ship(240+i*(132+j*40),312+j*58+Math.sin(clock+j)*6,.52,j,j%2)
- for(let side of [-1,1])companion(240+side*101,458+Math.sin(clock*3)*6,2.6,side)
- ship(240,384+Math.sin(clock*2)*7,3.6)
+ for(let side of [-1,1])for(let j=0;j<3;j++){
+  const x=240+side*(142+j*32),y=293+j*57+Math.sin(clock+j)*6
+  const art=texture(['wasp','gunner','fortress'][j])
+  if(art){const w=[30,51,60][j],h=w*art.height/art.width;ctx.drawImage(art,x-w/2,y-h/2,w,h)}
+  else ship(x,y,.52,j,j%2)
+ }
+ for(let side of [-1,1])companion(240+side*135,458+Math.sin(clock*3)*6,2.6,side)
+ ship(240,359+Math.sin(clock*2)*6,3.6)
+ }else if(mode==='hangar'){
+ renderHangar()
  }else{
  landscape()
  for(let d of drops)drawPickup(d)
@@ -410,14 +422,17 @@ function frame(now){
  if(time<1.8){
  ctx.textAlign='center'
  label(['ÓRBITA AZUL','ASTILLERO','CINTURÓN'][ (stage+lap-2)%3 ],240,337,24)
- label(stage===5?'GUARDIÁN':risk?'BRECHA ROJA':'RUTA SEGURA',240,363,15,'#86fff4')
+ label(stage===5?'GUARDIÁN · '+guardianName().toUpperCase():risk?'BRECHA ROJA':'RUTA SEGURA',240,363,15,'#86fff4')
  label('BLINDAJE ×'+factor(lap),240,386,14,'#ffd6a2')
  ctx.textAlign='left'
  }
  label('DRONES '+escorts.length+' / NV '+player.escortLevel,310,785,14,'#87ffad')
  label(skillStatus()+' · NV '+player.level,16,785,14,colors[hull])
- for(let e of enemies){ship(e.x,e.y,e.r/26,e.type,e.variant);}
- if(player.safe<=0||Math.floor(clock*12)%2)ship(player.x,player.y,.85)
+ for(let e of enemies)if(!paintEnemy(e))ship(e.x,e.y,e.r/26,e.type,e.variant)
+ ctx.save()
+ if(player.safe>0)ctx.globalAlpha=.76+.23*Math.cos(clock*32)
+ ship(player.x,player.y,.85)
+ ctx.restore()
  for(let b of threats){disk(b.x,b.y,6.5,'#390921');disk(b.x,b.y,5.5,'#ff365f');disk(b.x,b.y,2.8,'#ffefaa')}
  for(let a of particles){a.life-=dt;a.x+=a.vx*dt;a.y+=a.vy*dt;rect(a.x,a.y,4,4,a.color)}
  particles=particles.filter(a=>a.life>0)
@@ -429,7 +444,7 @@ function frame(now){
  label(pilots[hull].toUpperCase(),136,31,22,tint)
  label('♥ '+p.hp+'/'+p.max,136,59,20,'#ff829a')
  label('VUELTA '+lap,136,85,16)
- label(stage===5?'GUARDIÁN':'SECTOR '+stage,136,108,16,'#80defe')
+ label(stage===5?guardianName().toUpperCase():'SECTOR '+stage,136,108,16,'#80defe')
  label(String(score).padStart(6,'0'),270,31,21)
  label(kills+' BAJAS',270,59,16,'#ffdc85')
  let boss=enemies.find(e=>e.type===3)
@@ -439,7 +454,7 @@ function frame(now){
  requestAnimationFrame(frame)
 }
 function homeScreen(){
-menu('home','<small>◆ &nbsp; RÉCORD '+String(best).padStart(6,'0')+' &nbsp; ◆</small><h1>NOVA<strong>ECLIPSE</strong></h1>',[['INICIAR PARTIDA',launch],[portrait(hull)+'HANGAR · '+pilots[hull].toUpperCase()+' / '+fleet[hull].toUpperCase(),hangar],['HISTORIA',briefing]])
+menu('home','<small>◆ &nbsp; RÉCORD '+String(best).padStart(6,'0')+' &nbsp; ◆</small><h1>NOVA<strong>ECLIPSE</strong></h1>',[['INICIAR PARTIDA',launch],[portrait(hull)+'HANGAR · '+pilots[hull].toUpperCase()+' / '+currentCraft().name.toUpperCase(),hangar],['HISTORIA',briefing]])
  panel.querySelectorAll('button')[1].className='roster'
  panel.querySelectorAll('button')[2].className='lore'
 panel.insertAdjacentHTML('beforeend','<p>Arrastra para moverte o usa WASD<br>Recoge cápsulas · P para pausar</p>')
