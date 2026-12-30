@@ -7,7 +7,7 @@ const missionNotes=[
 ]
 const designNotes=['Placas angulares y cortes rectos','Cascos curvos y aletas continuas','Rieles, blindaje modular y motores expuestos']
 const planColors=['#81f8eb','#a5caff','#ffcd76']
-let activeSheet=0,focusedRole=0
+let activeSheet=0,focusedRole=0,crewPreview=null
 const favorites=new Set()
 try{
  const saved=JSON.parse(localStorage.novaPlans||'[]')
@@ -22,19 +22,19 @@ function planTile(sheet,role,mini=false){
  const code=series[sheet]+role
  const marked=favorites.has(code)
  return '<button class="tile'+(marked?' marked':'')+'" data-code="'+code+'" aria-label="'+code+' · '+roles[role-1]+(marked?' · Marcado':'')+'"'+(mini?' aria-pressed="'+(sheet===activeSheet)+'"':'')+'>'+
-  '<b>'+code+'</b>'+(marked?'<em>★</em>':'')+'<img alt="" src="hulls/'+code+'.webp"><span>'+(mini?directions[sheet]:roles[role-1])+'</span></button>'
+  '<b>'+code+'</b>'+(marked?'<em>★</em>':'')+'<img alt="" src="pixels/'+code+'.png"><span>'+(mini?directions[sheet]:roles[role-1])+'</span></button>'
 }
 function showPlans(sheet=picked[hull],role=0){
- activeSheet=sheet;focusedRole=role
+ activeSheet=sheet;focusedRole=role;crewPreview=null
  const code=series[sheet]+role
  const ink=planColors[sheet]
  const text=[...favorites].join(' · ')
- const top='<header><h2>'+(role?'Comparar':'Planos de flota')+'</h2><button class="closePlan">'+(role?'PLANOS':'VOLVER')+'</button></header>'
+ const top='<header><h2>'+(role?'Comparar':'Planos')+'</h2>'+(role?'':'<button id="openCrew">PILOTOS</button>')+'<button class="closePlan">'+(role?'PLANOS':'VOLVER')+'</button></header>'
  let content=''
  if(role){
   const craft=role<=3?shipCatalog[role-1][sheet]:null
   const title=craft?pilots[role-1]+' / '+craft.name:role===9?guardians[sheet]:roles[role-1]
-  content='<div class="focusPlan"><b>'+code+'</b><img src="hulls/'+code+'.webp" alt="'+title+'"><small>'+directions[sheet]+'</small></div>'+
+  content='<div class="focusPlan"><b>'+code+'</b><img src="pixels/'+code+'.png" alt="'+title+'"><small>'+directions[sheet]+'</small></div>'+
    '<div class="planInfo"><h3>'+title+'</h3><p>'+(craft?craft.pattern:missionNotes[role-1])+'</p></div>'+
    '<div class="gridPlan mini">'+series.map((_,i)=>planTile(i,role,true)).join('')+'</div>'+
    '<footer><button id="pin" aria-pressed="'+favorites.has(code)+'">'+(favorites.has(code)?'★ QUITAR ':'☆ MARCAR ')+code+'</button>'+
@@ -49,6 +49,7 @@ function showPlans(sheet=picked[hull],role=0){
  menu('plans',top+content,[])
  panel.style.setProperty('--tint',ink)
  panel.querySelector('.closePlan').onclick=closePlan
+ if(!role)panel.querySelector('#openCrew').onclick=()=>showCrew(hull)
  panel.querySelectorAll('[data-sheet]').forEach(button=>button.onclick=()=>showPlans(Number(button.dataset.sheet)))
  panel.querySelectorAll('[data-code]').forEach(button=>button.onclick=()=>{
   const target=button.dataset.code
@@ -73,16 +74,44 @@ function showPlans(sheet=picked[hull],role=0){
  }
 }
 function clearPlanLink(){
- if(location.hash==='#planos')history.replaceState(null,'',location.pathname+location.search)
+ if(['#planos','#pilotos'].includes(location.hash))history.replaceState(null,'',location.pathname+location.search)
 }
 function closePlan(){
- if(focusedRole)showPlans(activeSheet)
+ if(crewPreview){clearPlanLink();showPlans(activeSheet)}
+ else if(focusedRole)showPlans(activeSheet)
  else{clearPlanLink();homeScreen()}
 }
 function navigatePlans(e){
  if(e.code==='Escape')closePlan()
+ else if(crewPreview){
+  const {index,state}=crewPreview
+  if(e.code==='ArrowLeft'||e.code==='ArrowRight')showCrew((index+(e.code==='ArrowRight'?1:2))%3,state)
+  else if(e.code==='ArrowUp'||e.code==='ArrowDown')showCrew(index,(state+(e.code==='ArrowDown'?1:2))%3)
+  else if(/^[1-3]$/.test(e.key))showCrew(index,Number(e.key)-1)
+  else return
+ }
  else if(e.code==='ArrowLeft'||e.code==='ArrowRight')showPlans((activeSheet+(e.code==='ArrowRight'?1:2))%3,focusedRole)
  else if(/^[1-9]$/.test(e.key))showPlans(activeSheet,Number(e.key))
  else return
  e.preventDefault()
+}
+
+// Preview the same nine frames as the live cockpit without changing the loadout.
+function showCrew(index=hull,state=0){
+ const person=crew[index],reactions=['En vuelo','Alerta','Impacto']
+ const tabs=(items,selected)=>items.map((name,i)=>
+  '<button aria-pressed="'+(i===selected)+'">'+name+'</button>').join('')
+ const html='<header><h2>Pilotos</h2><button class="closePlan">PLANOS</button></header>'+
+  '<nav aria-label="Pilotos" class="crewTabs">'+tabs(pilots,index)+'</nav>'+
+  '<div class="crewSprite" role="img" aria-label="'+person.name+' · '+reactions[state]+'" style="background-position:'+index*50+'% '+state*50+'%"></div>'+
+  '<nav aria-label="Expresiones" class="stateTabs">'+tabs(reactions,state)+'</nav>'+
+  '<div class="planInfo"><h3>'+person.name+'</h3><p>'+person.role+' · '+person.ability+'</p></div>'+
+  '<footer><button class="cta" id="crewHangar">VER NAVES DE '+pilots[index].toUpperCase()+'</button></footer>'
+ crewPreview={index,state}
+ menu('plans',html,[])
+ panel.style.setProperty('--tint',colors[index])
+ panel.querySelector('.closePlan').onclick=closePlan
+ panel.querySelectorAll('.crewTabs button').forEach((b,i)=>b.onclick=()=>showCrew(i,state))
+ panel.querySelectorAll('.stateTabs button').forEach((b,i)=>b.onclick=()=>showCrew(index,i))
+ panel.querySelector('#crewHangar').onclick=()=>{clearPlanLink();pilotSelect(index)}
 }

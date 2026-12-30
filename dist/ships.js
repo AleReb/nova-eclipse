@@ -2,25 +2,25 @@
 const series=['A','B','C'],directions=['Prisma','Marea','Forja']
 const shipCatalog=[
  [
-  {name:'Géminis',key:'A1',span:51,style:'cross',ports:[-0.24,0.24],pattern:'Dos haces que se cruzan a media distancia.'},
-  {name:'Vector',key:'B1',span:56,style:'direct',ports:[-0.06,0.06],pattern:'Fuego frontal en línea recta.'},
-  {name:'Ala Delta',key:'C1',span:46,style:'sweep',ports:[-0.305,0.305],pattern:'Barrido de izquierda a derecha en tres tiempos.'}
+  {name:'Géminis',key:'A1',span:51,style:'cross',ports:[[11.5,49,5],[32.5,49,5]],pattern:'Dos haces que se cruzan a media distancia.'},
+  {name:'Vector',key:'B1',span:56,style:'direct',ports:[[21,46,4],[27,46,4]],pattern:'Fuego frontal en línea recta.'},
+  {name:'Ala Delta',key:'C1',span:46,style:'sweep',ports:[[8.5,47,5],[20,41,4],[31.5,47,5]],pattern:'Barrido de izquierda a derecha en tres tiempos.'}
  ],
  [
-  {name:'Saeta',key:'A2',span:30,style:'swift',ports:[0],pattern:'Disparo frontal un 20 % más veloz.'},
-  {name:'Aguja',key:'B2',span:26,style:'direct',ports:[0],pattern:'Fuego frontal en línea recta.'},
-  {name:'Víbora',key:'C2',span:23,style:'alternate',ports:[0],pattern:'Alterna la trayectoria a ambos lados del casco.'}
+  {name:'Saeta',key:'A2',span:30,style:'swift',ports:[[13,43,4]],pattern:'Disparo frontal un 20 % más veloz.'},
+  {name:'Aguja',key:'B2',span:26,style:'direct',ports:[[11,41,4]],pattern:'Fuego frontal en línea recta.'},
+  {name:'Víbora',key:'C2',span:23,style:'alternate',ports:[[10,45,4]],pattern:'Alterna la trayectoria a ambos lados del casco.'}
  ],
  [
-  {name:'Titán',key:'A3',span:69,style:'parallel',ports:[-0.205,-0.1,0.1,0.205],pattern:'Dos cañones paralelos de tiro simultáneo.'},
-  {name:'Bastión',key:'B3',span:61,style:'direct',ports:[-0.245,-0.15,0.15,0.245],pattern:'Fuego frontal en línea recta.'},
-  {name:'Yunque',key:'C3',span:60,style:'fan',ports:[-0.34,-0.21,0.21,0.34],pattern:'Fuego en abanico de tres vías.'}
+  {name:'Titán',key:'A3',span:69,style:'parallel',ports:[[16.5,45,3],[23.5,45,3],[34.5,45,3],[41.5,45,3]],pattern:'Dos cañones paralelos de tiro simultáneo.'},
+  {name:'Bastión',key:'B3',span:61,style:'direct',ports:[[13,46,4],[18.5,46,3],[33.5,46,3],[39,46,4]],pattern:'Fuego frontal en línea recta.'},
+  {name:'Yunque',key:'C3',span:60,style:'fan',ports:[[8.5,45,5],[15.5,45,5],[26,41,4],[36.5,45,5],[43.5,45,5]],pattern:'Fuego en abanico de tres vías.'}
  ]
 ]
 const battleArt={}
 for(const line of series)for(let role=1;role<=9;role++){
  const id=line+role,image=new Image()
- image.src='hulls/'+id+'.webp'
+ image.src='pixels/'+id+'.png'
  battleArt[id]=image
 }
 const picked=[0,0,0]
@@ -70,32 +70,40 @@ function firePrimary(p,heavy){
   shots.push({heavy,x:p.x+side*i*10,y:p.y-15,vx:side*i*90,wing:true,guided:p.guidance,hit:new Set()})
  }
 }
+// Ports use [center X, top Y, width] in source pixels. Draw behind the hull.
+function exhaust(c,ports,throttle,t){
+ const frame=Math.floor(t*14)
+ for(const [x,y,w] of ports){
+  const pulse=[0,2,1,3,1][(frame+Math.floor(x))%5]
+  const length=w+4+pulse-Math.round(throttle*2)
+  const bands=[[0,length,1,'#1d5cdb'],[0,length-2,2,'#11acff'],
+   [0,length-4,w-1,'#26f4ff'],[0,length-6,w,'#1ddfff'],[0,length-5,2,'#efffff']]
+  for(const [offset,h,span,ink] of bands){
+   c.fillStyle=ink
+   c.fillRect(Math.floor(x-span/2),y+offset,span,Math.max(1,h))
+  }
+ }
+}
 function drawCraft(c,craft,x,y,width,bank,throttle,t){
  const art=texture(craft.key)
  if(!art)return false
- const height=width*art.height/art.width
+ const tilt=Math.round(bank*3)/3
+ const w=Math.round(width*(1-.16*Math.abs(tilt)))
+ const h=Math.round(width*art.height/art.width)
  c.save()
- c.translate(x,y)
- c.rotate(bank*.075)
- c.scale(1-.16*Math.abs(bank),1)
- const size=width/craft.span
- if(craft.ports){
-  for(let port of craft.ports){
-   const cx=port*width,cy=height*({B1:.393,B2:.374,B3:.417}[craft.key]??.437)
-   const w=size*(craft.ports.length===1?2.55:craft.ports.length===2?2.6:2.1)
-   const length=w*(3.6+Math.sin(t*35+port*13)*.48-throttle*.8)
-   const ink=c.createLinearGradient(cx,cy,cx,cy+length)
-   ink.addColorStop(0,'#efffff');ink.addColorStop(.35,'#70ffff')
-   ink.addColorStop(1,'#128cff00')
-   c.fillStyle=ink
-   c.beginPath();c.moveTo(cx-w,cy);c.lineTo(cx+w,cy)
-   c.lineTo(cx-bank*w*.6,cy+length);c.fill()
-  }
- }
- c.imageSmoothingEnabled=!!craft.ports
- c.drawImage(art,-width*.5,-height*.5,width,height)
+ c.imageSmoothingEnabled=false
+ c.translate(Math.round(x),Math.round(y))
+ if(tilt)c.rotate(tilt*.075)
+ c.translate(-Math.round(w/2),-Math.round(h/2))
+ c.scale(w/art.width,h/art.height)
+ exhaust(c,craft.ports,throttle,t)
+ c.drawImage(art,0,0)
  c.restore()
  return true
+}
+function drawSprite(c,art,x,y,width,height){
+ const w=Math.round(width),h=Math.round(height)
+ c.drawImage(art,Math.round(x-w/2),Math.round(y-h/2),w,h)
 }
 const guardians=['Centinela','Mantis','Fundición']
 function hostileLine(){return (picked[hull]+lap-1)%series.length}
@@ -109,9 +117,9 @@ function paintEnemy(e){
  const width=Math.min(span,span*art.width/art.height)
  const height=width*art.height/art.width
  ctx.save()
- ctx.translate(e.x,e.y)
- if(kind!==3&&!e.swarm)ctx.rotate(Math.cos(e.age*2)*.065)
- ctx.drawImage(art,-width/2,-height/2,width,height)
+ ctx.translate(Math.round(e.x),Math.round(e.y))
+ if(kind!==3&&!e.swarm)ctx.rotate(Math.round(Math.cos(e.age*2)*2)*.032)
+ drawSprite(ctx,art,0,0,width,height)
  if(!e.swarm&&e.cool<.28&&e.y>138){
   const wind=Math.min(1,1-e.cool/.28)
   ctx.globalAlpha=.38+wind*.48

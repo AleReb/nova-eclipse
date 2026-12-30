@@ -78,7 +78,7 @@ function pilotPose(m){
 
 // Build a continuous relief mesh. Bind the seat and instrument panel to the
 // camera, the collar to the rib cage and the lower harness to the pelvis.
-const grid=40, stride=grid+1
+const grid=40, stride=grid+1, portraitSize=114, meshScale=portraitSize/128
 const cockpitMeshes=[]
 function smooth(lo,hi,x){
  const t=Math.max(0,Math.min(1,(x-lo)/(hi-lo)))
@@ -120,17 +120,17 @@ function projectMesh(nodes,p,coords){
   const zoom=225/(225-vz)
   const px=(ux*ca-vy*sa+p.x+n.head*p.headX)*zoom
   const py=(ux*sa+vy*ca+p.y+n.head*p.headY-p.breath*(.5+n.sternum*.55))*zoom
-  coords[2*i]=x+64+w*(px-x)
-  coords[2*i+1]=y+62+w*(py-y)
+  coords[2*i]=(x+64+w*(px-x))*meshScale
+  coords[2*i+1]=(y+62+w*(py-y))*meshScale
  }
 }
 
 // Small software rasterizer for the 114 px dashboard, including phones without WebGL.
-let cockpitSurface,cockpitFrame,lastSample=-1,lastCell=-1,lastRig
+let cockpitSurface,cockpitFrame,cockpitPixels,lastSample=-1,lastCell=-1,lastRig
 const pilotTextures=new Map()
 const vertices=new Float32Array(stride*stride*2)
 function paintMesh(src,out,xy){
- const side=128,step=side/grid
+ const side=portraitSize,step=side/grid
  function triangle(ia,ib,ic,u,v,s){
   const ax=xy[ia],ay=xy[ia+1],bx=xy[ib],by=xy[ib+1],cx=xy[ic],cy=xy[ic+1]
   const det=(bx-ax)*(cy-ay)-(cx-ax)*(by-ay)
@@ -145,15 +145,10 @@ function paintMesh(src,out,xy){
    let g=(left+.5-ax)*dvdx+(y+.5-ay)*dvdy
    for(let x=left;x<right;x++,f+=dudx,g+=dvdx){
     if(f<-.00001||g<-.00001||f+g>1.00001)continue
-    const tx=Math.min(254.999,Math.max(0,2*(u+s*f)-.5))
-    const ty=Math.min(254.999,Math.max(0,2*(v+s*g)-.5))
-    const k=((ty|0)*256+(tx|0))*4, fx=tx-(tx|0),fy=ty-(ty|0)
-    const off=4*(side*y+x)
-    for(let c=0;c<3;c++){
-     const a=k+c,b=a+1024
-     out[off+c]=(1-fy)*((1-fx)*src[a]+fx*src[a+4])+fy*((1-fx)*src[b]+fx*src[b+4])
-    }
-    out[off+3]=255
+    // Copy a whole palette entry. Interpolation would blur the eyes during turns.
+    const tx=Math.min(side-1,Math.max(0,Math.floor(u+s*f)))
+    const ty=Math.min(side-1,Math.max(0,Math.floor(v+s*g)))
+    out[y*side+x]=src[ty*side+tx]
    }
   }
  }
@@ -167,26 +162,28 @@ function renderPortrait(ctx,image,column,row,m,time){
  const key=3*row+column
  if(!cockpitSurface){
   const small=document.createElement('canvas')
-  small.width=small.height=128
+  small.width=small.height=portraitSize
   cockpitSurface=small.getContext('2d')
-  cockpitFrame=cockpitSurface.createImageData(128,128)
+  cockpitFrame=cockpitSurface.createImageData(portraitSize,portraitSize)
+  cockpitPixels=new Uint32Array(cockpitFrame.data.buffer)
  }
  if(!pilotTextures.has(key)){
   const tile=document.createElement('canvas')
-  tile.width=tile.height=256
+  tile.width=tile.height=portraitSize
   const brush=tile.getContext('2d',{willReadFrequently:true})
   const w=image.naturalWidth/3,h=image.naturalHeight/3
-  brush.drawImage(image,w*column+2,h*row+2,w-4,h-4,0,0,256,256)
-  pilotTextures.set(key,brush.getImageData(0,0,256,256).data)
+  brush.imageSmoothingEnabled=false
+  brush.drawImage(image,w*column,h*row,w,h,0,0,portraitSize,portraitSize)
+  pilotTextures.set(key,new Uint32Array(brush.getImageData(0,0,portraitSize,portraitSize).data.buffer))
  }
  const action=m.hitAge<.46||m.age<.48||Math.abs(m.bank)+Math.abs(m.pitch)>.1
  const sample=Math.floor(m.elapsed*(action?30:15))
  if(lastRig!==m||key!==lastCell||sample!==lastSample){
   if(!cockpitMeshes[column])cockpitMeshes[column]=buildMesh(column)
   projectMesh(cockpitMeshes[column],pilotPose(m),vertices)
-  paintMesh(pilotTextures.get(key),cockpitFrame.data,vertices)
+  paintMesh(pilotTextures.get(key),cockpitPixels,vertices)
   cockpitSurface.putImageData(cockpitFrame,0,0)
   lastSample=sample;lastCell=key;lastRig=m
  }
- ctx.drawImage(cockpitSurface.canvas,6,5,114,114)
+ ctx.drawImage(cockpitSurface.canvas,6,5)
 }

@@ -1,4 +1,4 @@
-.face{background-image:url(crew.png);background-position:var(--pos) 0%;background-size:300% 300%;height:33cqw}
+.face{background-image:url(pixels/crew.png);background-position:var(--pos) 0%;background-size:500% 500%;height:33cqw}
 .home button.roster{border:1px solid #a973e7;box-shadow:none}
 .home .face{height:13cqw;width:13cqw}
 section.home{gap:3.2cqw}

@@ -51,3 +51,11 @@ section.plans{
 .plans .planInfo p{width:100%;font-size:3.8cqw}
 .plans .mini{margin-bottom:1.4cqw}
 .plans .tile{width:100%}
+
+.plans #openCrew{margin-left:auto;width:24%;color:var(--tint)}
+.plans .crewSprite{
+ width:72cqw;height:72cqw;background:url(pixels/crew.png) 0 0/300% 300% no-repeat;
+ outline:1px solid var(--tint);margin:1.5cqw 0;
+}
+.plans .crewTabs button,.plans .stateTabs button{font-size:3.65cqw}
+.plans #crewHangar{width:100%;font-size:3.55cqw}

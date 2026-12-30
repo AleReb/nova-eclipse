@@ -2,6 +2,7 @@
 <style>
 *{box-sizing:border-box;touch-action:none;user-select:none}body{margin:0;background:radial-gradient(ellipse,#202044,#060712 70%);display:grid;place-items:center;height:100dvh;color:white;font: bold 15px monospace}
 main{width:min(100vw,60dvh);aspect-ratio:3/5;position:relative;container-type:inline-size;overflow:hidden;box-shadow:0 0 90px #030312}
+canvas,.face,.plans img,.crewSprite{image-rendering:pixelated}
 canvas{width:100%;height:100%;display:block}section{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;gap:4cqw;background:#040619cf;font-size:3.2cqw}
 section.home{background:none;justify-content:flex-start;padding-top:15cqw}h1{font:italic 1000 20cqw/.8 Arial;margin:0;letter-spacing:-1.5cqw;text-shadow:0 1cqw #7545c8}strong{display:block;font-size:11cqw;letter-spacing:1.4cqw;color:#77fff0;text-shadow:0 .7cqw #116581}small{font-size:3cqw;letter-spacing:.5cqw;color:#ffd292}button{cursor:pointer;font:inherit;background:#77fff0;border:none;color:#07142b;padding:4cqw;width:76%;box-shadow:0 1cqw #268e9f;letter-spacing:.2cqw}button:hover{background:white}section.home button:first-of-type{margin-top:62cqw}
 section.home button+button,.end button+button{background:#251d46;color:#ffc47e;box-shadow:0 0 0 2px #9862bd}
@@ -10,12 +11,11 @@ section:not(.home){background:#070921ed}section.home{padding-top:10cqw}button sp
 .choice button{text-align:left;width:86%}.choice button:hover{background:#fff}p{margin:0;color:#d1d3ec;line-height:1.7}h2{font:italic 900 8cqw Arial;margin:0}#pause{position:absolute;right:3%;top:2%;width:10%;padding:2cqw;background:#232645;color:white;box-shadow:none} [hidden]{display:none}
 .hangar{gap:3cqw}.hangar button{display:flex;align-items:center;width:92%;padding:0;text-align:left;background:#131631;color:white;box-shadow:0 0 0 1px #605c89}
 .hangar button:hover,.hangar button:focus{outline:2px solid #78ffea}
-.face{display:block;width:33cqw;height:34cqw;background:url(pilots.png) var(--pos) center/300% auto no-repeat #121330;flex-shrink:0}
+.face{display:block;width:33cqw;height:34cqw;background-color:#121330;flex-shrink:0}
 .hangar b{padding-left:3cqw;line-height:1.65;letter-spacing:0;font-size:3cqw}.hangar em{display:block;font:italic 900 5cqw Arial;color:var(--ink)}
 .home button+button{display:flex;align-items:center;padding:0;gap:4cqw}.home .face{width:15cqw;height:12cqw}
 #sound{position:absolute;top:8%;right:3%;width:12%;background:#27344d;color:#96ffec;font-size:3.3cqw;padding:1.6cqw 0;box-shadow:none}
 #pause{width:12%;top:2.5%;font-size:4cqw}
-section.home:after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(transparent 0 3px,#02061717 3px 4px)}
 h1{font-weight:1000;transform:skewX(-5deg);color:#fff1cb;text-shadow:0 .5cqw #fe8051,0 1.1cqw #ae2933,0 1.6cqw #411236}
 strong{color:#ff7757;text-shadow:0 .6cqw #be294c,0 1.1cqw #350e28}
 .home button:first-of-type{background:#ff704d;box-shadow:0 .8cqw #91213c;color:#160f21;font-style:italic}
@@ -25,6 +25,7 @@ strong{color:#ff7757;text-shadow:0 .6cqw #be294c,0 1.1cqw #350e28}
 <main><canvas width=480 height=800></canvas><button id=pause hidden aria-label="Pausa"><svg viewBox="0 0 24 24"><path d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg></button><button id="sound" hidden aria-label="Activar o silenciar audio">♫</button><section></section></main>
 <script src="arsenal.js"></script><script src="mission.js"></script><script src="title.js"></script><script src="pilot.js"></script><script src="ships.js"></script><script src="plans.js"></script><script>
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d'),panel=document.querySelector('section'),pauseButton=document.querySelector('#pause'),random=Math.random,pi=Math.PI
+ctx.imageSmoothingEnabled=false
 let mode='home',player,enemies,shots,threats,particles=[],stage,score,time,spawn,fire,clock=0,best=0,drag,keys={},last=0
 try{best=+localStorage.novaBest||0}catch{}
 const stars=Array.from({length:180},()=>[random()*480,random()*800,random()*2+.5])
@@ -77,7 +78,7 @@ function menu(state,html,buttons){
 }
 function play(){audioButton.hidden=false;startSound();mode='play';panel.hidden=true;pauseButton.hidden=false}
 const avatars=new Image()
-avatars.src='crew.png'
+avatars.src='pixels/crew.png'
 let lap=1,kills=0,drops=[],wave,nextDrop,duration,notice='',noticeTime=0,dropIndex=0
 let repairDue=false,shieldDropped=false
 let motion,pressure
@@ -100,7 +101,10 @@ const classes=['Equilibrada','Rápida','Potente']
 const perks=['Blindaje +1','Cadencia +15 %','Daño +1']
 let ranks=[0,0,0]
 try{ranks=JSON.parse(localStorage.novaRanks||'[0,0,0]');hull=Number(localStorage.novaHull)||0}catch{}
-function portrait(i){return '<i class="face" style="--pos:'+i*50+'%"></i>'}
+function portrait(i){
+ const center=(1+5*i)/12
+ return '<i aria-hidden="true" class="face" style="--pos:'+center*100+'%"></i>'
+}
 function unlock(level){
  if(ranks[hull]>=level)return
  ranks[hull]=level;unlocked.push(level===1?perks[hull]:'Artillería inicial de nivel 2')
@@ -309,14 +313,14 @@ function companion(x,y,size,slot){
  const width=tile?size*Math.min(18,20*tile.width/tile.height):0
  if(tile){
   const height=width*tile.height/tile.width
-  ctx.drawImage(tile,x-width/2,y-height/2,width,height)
+  drawSprite(ctx,tile,x,y,width,height)
  }else disk(x,y,5*size,'#86fff4')
 }
 function ship(x,y,scale,enemy=-1){
  if(enemy<0){
   const craft=currentCraft(),title=scale>1,art=texture(craft.key)
   const width=title&&art?Math.min(221,218*art.width/art.height):craft.span*scale
-  if(drawCraft(ctx,craft,x,y,width,title?Math.sin(clock*1.9)*.3:motion.bank,title?0:motion.pitch,clock))return
+  if(drawCraft(ctx,craft,x,y,width,title?0:motion.bank,title?0:motion.pitch,clock))return
  }
  const rows=sprites[enemy+1],size=scale*54/rows[0].length
  const accent=enemy<0?['#56fff0','#ffc362','#ff82dd'][hull]:['#ff586f','#ffa13a','#e365ff','#ff3866'][enemy]
@@ -377,7 +381,7 @@ function frame(now){
  for(let side of [-1,1])for(let j=0;j<3;j++){
   const x=240+side*(142+j*32),y=293+j*57+Math.sin(clock+j)*6
   const art=texture(series[picked[hull]]+(j+4))
-  if(art){const w=Math.min([39,44,51][j],50*art.width/art.height),h=w*art.height/art.width;ctx.drawImage(art,x-w/2,y-h/2,w,h)}
+  if(art){const w=Math.min([39,44,51][j],50*art.width/art.height),h=w*art.height/art.width;drawSprite(ctx,art,x,y,w,h)}
   else ship(x,y,.52,j)
  }
  for(let side of [-1,1])companion(240+side*135,458+Math.sin(clock*3)*6,2.6,side)
@@ -433,10 +437,14 @@ menu('home','<small>◆ &nbsp; RÉCORD '+String(best).padStart(6,'0')+' &nbsp; �
  panel.append(links)
 panel.insertAdjacentHTML('beforeend','<p>Arrastra para moverte o usa WASD<br>Recoge cápsulas · P para pausar</p>')
 }
-if(location.hash==='#planos')showPlans(0)
-else homeScreen()
+function openGallery(){
+ if(location.hash==='#planos')showPlans(0)
+ else if(location.hash==='#pilotos')showCrew()
+ else homeScreen()
+}
+openGallery()
 window.addEventListener('hashchange',()=>{
- if(location.hash==='#planos'&&mode==='home')showPlans(0)
+ if(mode==='home'||mode==='plans')openGallery()
 })
 requestAnimationFrame(frame)
 </script></html>
