@@ -103,11 +103,13 @@ assert.equal(hull,1)
 wreckShip();assert.equal(mode,'hangar');assert.equal(summary.stage,5)
 assert.equal(availableCrew().length,0)
 start()
+let magnetRewards=0
 for(let orbit=1;orbit<=3;orbit++){
  assert.equal(lap,orbit)
  for(let sectorId=1;sectorId<=4;sectorId++){
   assert.equal(stage,sectorId)
   tick(3800);assert.equal(mode,'choice')
+  if(assignment.reward.startsWith('Imán NV'))magnetRewards++
   options[0][1]()
   if(mode==='choice')options[0][1]()
   if(sectorId<4){assert.equal(mode,'route');options[sectorId%2][1]()}
@@ -118,7 +120,7 @@ for(let orbit=1;orbit<=3;orbit++){
  options[0][1]()
 }
 assert.equal(survival.index,1)
-assert.ok(player.modules.reduce((a,b)=>a+b)===12)
+assert.ok(player.modules.reduce((a,b)=>a+b)===18+magnetRewards)
 for(let j=1;j<=4;j++){
  tick(1640)
  const pair=enemies.filter(e=>e.type===3)
@@ -128,7 +130,7 @@ for(let j=1;j<=4;j++){
  tick(1)
  assert.equal(mode,'play');assert.equal(survival.index,j+1)
  assert.equal(survival.beaten,j)
- assert.equal(player.modules.reduce((a,b)=>a+b),12+j)
+ assert.equal(player.modules.reduce((a,b)=>a+b),18+magnetRewards+j)
 }
 survivalResult();assert.equal(mode,'end');assert.equal(localStorage.novaPairs,4)
 const before=JSON.stringify(localStorage)

@@ -1,5 +1,17 @@
-// Optional radio assignments affect score only. No extra bullets, repairs,
-// permanent upgrades, drop rolls or delay before the next sector.
+// Red objectives pay immediately, even when hull and shield are full.
+function breachReward(){
+ if(player.hp<player.max){
+  player.hp++
+  return '+1 vida'
+ }
+ if(!player.shield){
+  player.shield=1
+  return 'Escudo'
+ }
+ player.modules[3]++
+ configure()
+ return 'Imán NV '+player.modules[3]
+}
 const orders=[
  {id:'beacon',label:'Balizas',color:'#64fff1',goal:3,action:'Recoge 3 de las 4 balizas de radio.'},
  {id:'target',label:'Caza',color:'#ffcf62',goal:3,action:'Derriba 3 naves marcadas en amarillo.'},
@@ -23,7 +35,7 @@ function newAssignment(){
  const [order]=dispatchDeck.splice(risk?1:0,1)
  // Give the remaining two unseen jobs priority in the next offer.
  if(stage>1)dispatchDeck.push(dispatchDeck.shift())
- return {...order,icon:order.id,progress:0,complete:false,issued:0,markers:[],reward:risk?2000:1000}
+ return {...order,icon:order.id,progress:0,complete:false,issued:0,markers:[],reward:risk?'Reparación o equipo':'+1.000 pts'}
 }
 function objectiveText(task){
  return task.label+' '+Math.floor(task.progress)+'/'+task.goal+(task.id==='link'?'s':'')
@@ -35,10 +47,11 @@ function objectiveGain(id,amount=1){
  if(task.goal-task.progress>1e-8)return
  task.progress=task.goal
  task.complete=true
- score+=task.reward
+ if(risk)task.reward=breachReward()
+ else score+=1000
  task.markers.length=0
- notice=task.reward===2000?'+2.000 PTS':'+1.000 PTS';noticeTime=1.6;noticeInk='#83ffae'
- effect('capsules/shield',.18,.18)
+ notice=task.reward.toUpperCase();noticeTime=1.6;noticeInk='#83ffae'
+ effect(task.reward==='+1 vida'?'capsules/repair':'capsules/shield',.18,.18)
 }
 function tagContact(enemy){
  const task=assignment
@@ -122,20 +135,20 @@ function routeButton(red){
  const destination=nextZone(red)
  const place=zones[destination]
  const heading=red?'Brecha roja':'Ruta segura'
- const detail=red?'Bajas ×2 · Cápsula o 1.500 pts al salir':'Oleadas normales · Menos enemigos'
+ const detail=red?'Más enemigos · Mejora extra o reparación':'Oleadas normales · Menos enemigos'
  const mission=iconHTML(order.id,order.color,false)
  const photo='<i class="routePhoto" style="background-position:'+destination*50+'% center"><img src="pixels/'+series[destination]+(destination+4)+'.png" alt=""></i>'
  return '<div class="flightOption" style="--route:'+color+'"><div class="routeTitle">'+photo+
  '<div><small>'+heading+'</small><b>'+place.name+'</b></div><kbd>'+(red?2:1)+'</kbd></div>'+
  '<p><span>'+place.fleet+' · '+place.event+'</span>'+detail+'</p>'+
  '<div class="sideJob">'+mission+'<div><b style="color:'+order.color+'">'+order.label+
- '<span>+'+(red?'2.000':'1.000')+' pts</span></b>'+order.action+'</div></div></div>'
+ '<span>'+(red?'Vida o equipo':'+1.000 pts')+'</span></b>'+order.action+'</div></div></div>'
 }
 function assignmentCard(task,review=false){
  const done=review&&task.complete
  const icon=done?'check':task.id
  const accent=done?'#87ffb6':task.color
- const bonus=review&&!done?'Sin bonificación':'+'+(task.reward===2000?'2.000':'1.000')+' pts'
+ const bonus=review&&!done?'Sin bonificación':task.reward
  const title=task.progress!==undefined?objectiveText(task):task.label
  return '<div class="dispatch" style="--signal:'+accent+'">'+iconHTML(icon,accent,false)+
  '<div><b>'+title+'<span>'+bonus+'</span></b>'+

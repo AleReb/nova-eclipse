@@ -134,7 +134,7 @@ function paintAnnouncement(){
  if(time<1.8&&(!survival||survival.index===1)){
   const title=survival?'SUPERVIVENCIA · OLEADA '+survival.index:boss?'GUARDIÁN · '+boss.name.toUpperCase():zone.name.toUpperCase()+' · '+(risk?'BRECHA ROJA':'RUTA SEGURA')
   const action=survival?'Resiste la oleada y vence a dos Guardianes.':boss?boss.tip:training?zone.tip:assignment.action
-  const footer=training?'SIMULADOR · SIN RÉCORD':survival?'CONVOY A SALVO':boss?'RESCATE '+lap+'/3 · BLINDAJE ×'+factor(lap):'OPCIONAL · +'+(assignment.reward===2000?'2.000':'1.000')+' PTS'
+  const footer=training?'SIMULADOR · SIN RÉCORD':survival?'CONVOY A SALVO':boss?'RESCATE '+lap+'/3 · BLINDAJE ×'+factor(lap):'OPCIONAL · '+assignment.reward.toUpperCase()
   const ink=boss?.ink||assignment?.color||zone.ink
   rect(22,300,436,100,'#070d23e8');rect(22,300,436,2,ink)
   ctx.textAlign='center';label(title,240,330,20)

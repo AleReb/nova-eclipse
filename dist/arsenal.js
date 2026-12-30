@@ -2,7 +2,7 @@ const supplies=[
  {icon:'bolt',sound:'capsules/bolt',volume:0.34,name:'Ráfaga',color:'#ffcf55',detail:'+25 % de cadencia durante 4 s',duration:4},
  {icon:'nova',sound:'capsules/nova',volume:0.25,name:'Nova',color:'#d697ff',detail:'Fuego circular durante 4 s',duration:4},
  {icon:'shield',sound:'capsules/shield',volume:0.3,name:'Escudo',color:'#52dcff',detail:'Absorbe un impacto · Máx. 1'},
- {icon:'repair',sound:'capsules/repair',volume:0.32,name:'Reparación',color:'#70f4ab',detail:'+1 de vida · Solo en sectores 2 y 4'}
+ {icon:'repair',sound:'capsules/repair',volume:0.32,name:'Reparación',color:'#70f4ab',detail:'+1 de vida · Máx. del casco'}
 ]
 function drawPickup(d){
  const item=supplies[d.i],x=Math.round(d.x),y=Math.round(d.y)
@@ -89,12 +89,6 @@ function choose(bonus=false){
  const p=player
  const after=()=>{if(risk&&!bonus)choose(true);else route()}
  const heading=sectorTrack(true)
- if(bonus){
-  const choices=[0,1].map(i=>[card(supplies[i],i),()=>{collect(i);after()}])
-  choices.push([card({icon:'score',name:'Créditos',detail:'Suma 1.500 puntos.',color:'#ffd58c'},2),()=>{score+=1500;after()}])
-  menu('choice',heading+'<h2>Botín de la brecha</h2><p>El efecto comienza al entrar al siguiente sector.</p>',choices)
-  return
- }
  const ids=modules.map((_,i)=>i)
  const owned=ids.filter(i=>p.modules[i])
  const fresh=ids.filter(i=>!p.modules[i])
@@ -110,6 +104,21 @@ function choose(bonus=false){
    p.modules[id]++;configure();after()
   }]
  })
+ if(bonus){
+  // Replace one card only when the defensive reward can be used.
+  const item=p.hp<p.max?3:!p.shield?2:null
+  if(item!==null){
+   const supply=supplies[item]
+   choices[2]=[card(supply,2),()=>{
+    if(item===3)p.hp=Math.min(p.max,p.hp+1)
+    else p.shield=1
+    effect(supply.sound,supply.volume,.085)
+    after()
+   }]
+  }
+  menu('choice',heading+'<h2>Botín de la brecha</h2><p>Elige un premio extra · Vida '+p.hp+'/'+p.max+'<br>Los módulos se conservan hasta el fin de la partida.</p>',choices)
+  return
+ }
  const unlockNote=stage===2&&lap===1&&unlocked.includes(perks[hull])?'<p>Próxima partida · '+perks[hull]+'</p>':''
  const count=p.modules.reduce((total,n)=>total+n,0)
  menu('choice',heading+'<h2>Elige una mejora</h2>'+assignmentCard(assignment,true)+'<p>'+(stage===4?'Próximo combate · Guardián '+guardianName():'Las mejoras se acumulan durante toda la partida.')+'</p>'+inventory()+'<small>MEJORAS '+count+' · VIDA '+p.hp+'/'+p.max+'</small>'+unlockNote,choices)

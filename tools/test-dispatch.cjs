@@ -7,7 +7,7 @@ const game=fs.readFileSync('dist/index.html','utf8').split('<script>').pop().spl
 const fixtures=`
 const window={},location={},localStorage={}
 const Image=class {}
-const node={getContext:()=>({}),setAttribute(){},blur(){}}
+const node={getContext:()=>({}),insertAdjacentHTML(){},setAttribute(){},blur(){}}
 const document={querySelector:()=>node,createElement:()=>({getContext:()=>({fillRect(){},translate(){}}),toDataURL:()=>''})}
 let inspected
 `
@@ -43,7 +43,7 @@ for(let orbit=1;orbit<=6;orbit++)for(let mask=0;mask<8;mask++){
   const order=newAssignment()
   if(offered)assert.equal(order.id,offered.id)
   if(stage===1&&lap===1)assert.equal(order.id,'beacon')
-  assert.equal(order.reward,risk?2000:1000)
+  assert.equal(order.reward,risk?'Reparación o equipo':'+1.000 pts')
   assert.ok(!seen.has(order.id));seen.add(order.id)
  }
  assert.equal(newAssignment(),null)
@@ -64,6 +64,7 @@ assert.equal(score,1000)
 objectiveGain('beacon')
 assert.equal(score,1000)
 mission('target',true)
+player.hp-=2
 for(let i=0;i<6;i++){
  const e={type:1}
  time=1+5*i
@@ -72,7 +73,27 @@ for(let i=0;i<6;i++){
 }
 onKill({});assert.equal(assignment.progress,0)
 for(let i=0;i<5;i++)onKill({tagged:true})
-assert.equal(score,2000)
+assert.equal(score,0)
+assert.equal(player.hp,player.max-1)
+choose()
+inspected[0][1]()
+assert.match(inspected[2][0],/Reparación/)
+inspected[2][1]()
+assert.equal(player.hp,player.max)
+mission('target',true)
+player.shield=0
+objectiveGain('target',3)
+assert.equal(player.shield,1)
+mission('target',true)
+player.shield=1
+objectiveGain('target',3)
+objectiveGain('target',3)
+assert.equal(player.modules[3],1)
+choose()
+inspected[0][1]()
+assert.ok(inspected.every(([html])=>html.includes('NV ')))
+inspected[1][1]()
+assert.equal(player.modules.reduce((a,b)=>a+b,0),3)
 mission('link')
 time=3
 updateAssignment(0)
@@ -102,7 +123,7 @@ player.safe=0;threats.push(pass())
 update(1/60);update(1/60)
 assert.equal(assignment.progress,1)
 threats.push(pass(),pass())
-update(1/60);assert.equal(score,2000)
+update(1/60);assert.equal(score,0)
 assert.equal(player.hp,player.max)
 time=duration/2
 assert.equal(progressReadout().fraction,.5)
