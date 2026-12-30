@@ -8,6 +8,11 @@ section.home button+button,.end button+button{background:#251d46;color:#ffc47e;b
 button{line-height:1.4;padding:3cqw;border-radius:0}button:disabled{background:#252844;color:#afb1ca;box-shadow:none;cursor:default}
 section:not(.home){background:#070921ed}section.home{padding-top:10cqw}button span{font-weight:normal;letter-spacing:0}
 .choice button{text-align:left;width:86%}.choice button:hover{background:#fff}p{margin:0;color:#d1d3ec;line-height:1.7}h2{font:italic 900 8cqw Arial;margin:0}#pause{position:absolute;right:3%;top:2%;width:10%;padding:2cqw;background:#232645;color:white;box-shadow:none} [hidden]{display:none}
+.hangar{gap:3cqw}.hangar button{display:flex;align-items:center;width:92%;padding:0;text-align:left;background:#131631;color:white;box-shadow:0 0 0 1px #605c89}
+.hangar button:hover,.hangar button:focus{outline:2px solid #78ffea}
+.face{display:block;width:33cqw;height:34cqw;background:url(pilots.png) var(--pos) center/300% auto no-repeat #121330;flex-shrink:0}
+.hangar b{padding-left:3cqw;line-height:1.65;letter-spacing:0;font-size:3cqw}.hangar em{display:block;font:italic 900 5cqw Arial;color:var(--ink)}
+.home button+button{display:flex;align-items:center;padding:0;gap:4cqw}.home .face{width:15cqw;height:12cqw}
 </style>
 <main><canvas width=480 height=800></canvas><button id=pause hidden aria-label="Pausa">Ⅱ</button><section></section></main>
 <script>
@@ -28,23 +33,29 @@ function menu(state,html,buttons){
 }
 function play(){mode='play';panel.hidden=true;pauseButton.hidden=false}
 function sector(){time=spawn=fire=0;enemies=[];shots=[];threats=[];player.x=240;player.y=660;player.safe=1;play()}
-let hull=0,progress=0,risk=false,unlocked=[]
-try{progress=Number(localStorage.eclipseProgress)||0}catch{}
+let hull=0,risk=false,unlocked=[]
+
 const fleet=['Vector','Aguja','Bastión']
+const pilots=['Mika','Vera','Nyx']
+const colors=['#74fff2','#ffbc66','#ff9fe9']
+const classes=['Equilibrada','Rápida','Potente']
+const perks=['Blindaje +1','Cadencia +15 %','Daño +1']
+let ranks=[0,0,0]
+try{ranks=JSON.parse(localStorage.novaRanks||'[0,0,0]');hull=Number(localStorage.novaHull)||0}catch{}
+function portrait(i){return '<i class="face" style="--pos:'+i*50+'%"></i>'}
 function unlock(level){
- if(progress>=level)return
- progress=level;unlocked.push(fleet[level])
- try{localStorage.eclipseProgress=progress}catch{}
+ if(ranks[hull]>=level)return
+ ranks[hull]=level;unlocked.push(level===1?perks[hull]:'Cañón doble inicial')
+ try{localStorage.novaRanks=JSON.stringify(ranks)}catch{}
 }
 function hangar(){
- menu('hangar','<small>FLOTA • '+(progress+1)+'/3</small><h2>Elige tu nave</h2>',fleet.map((name,i)=>[
- name+'<br><span>'+(i>progress?['','Supera el sector 2','Derrota al guardián'][i]:['5 de vida · disparo equilibrado','3 de vida · doble cadencia','8 de vida · plasma pesado, menor velocidad'][i])+'</span>',()=>{hull=i;homeScreen()}]))
- panel.querySelectorAll('button').forEach((b,i)=>b.disabled=i>progress)
+ menu('hangar','<small>HANGAR • SELECCIÓN</small><h2>Elige tu piloto</h2><p>Supera el sector 2 para mejorar tu nave.<br>Vence al guardián para iniciar con dos cañones.</p>',fleet.map((name,i)=>[
+ portrait(i)+'<b style="--ink:'+colors[i]+'"><em>'+pilots[i]+' / '+name+'</em>'+classes[i]+' · '+([5,3,8][i]+Number(i===0&&ranks[i]>0))+' de vida<br><span>'+['Velocidad y fuego medios','Alta velocidad y cadencia','Lenta · plasma pesado'][i]+'<br>'+(ranks[i]?'◆ ':'◇ ')+perks[i]+(ranks[i]===2?' · NV 2':'')+'</span></b>',()=>{hull=i;try{localStorage.novaHull=i}catch{}homeScreen()}]))
 }
 function start(){
  stage=1;score=0;risk=false;unlocked=[];particles=[]
- let hp=[5,3,8][hull]
- player={hp,max:hp,wings:0,power:hull===2?2:1,rate:[1,2,.72][hull],slow:1,level:1}
+ let trained=ranks[hull]>0,hp=[trained?6:5,3,8][hull]
+ player={hp,max:hp,wings:0,power:hull===2?(trained?4:3):1,rate:[1,trained?1.95:1.7,.67][hull],slow:1,level:ranks[hull]===2?2:1}
  sector()
 }
 function route(){
@@ -64,7 +75,7 @@ function choose(bonus=false){
  let pool=upgrades.filter((_,i)=>i!==4||player.hp<player.max)
  let options=Array.from({length:3},()=>pool.splice(Math.floor(random()*pool.length),1)[0])
  if(player.level<3)options[0]=[player.level===1?'Evolución II · Gemelos':'Evolución III · Prisma',player.level===1?'Dos cañones paralelos':'Tres cañones y proyectiles perforantes',()=>player.level++]
- menu('choice','<small>'+(bonus?'BONIFICACIÓN • BRECHA':'SECTOR 0'+stage+' COMPLETADO')+'</small><h2>Elige una mejora</h2><p>Arma NV '+player.level+' · Vida '+player.hp+'/'+player.max+'<br>'+(player.wings&&player.power>1?'Sinergia activa · alas guiadas':'Combina Doble ala y Plasma para guiar las alas')+'</p>',options.map(([name,description,apply],i)=>
+ menu('choice','<small>'+(bonus?'BONIFICACIÓN • BRECHA':'SECTOR 0'+stage+' COMPLETADO')+'</small>'+(stage===2&&unlocked.length?'<p>Próxima partida · '+perks[hull]+'</p>':'')+'<h2>Elige una mejora</h2><p>Arma NV '+player.level+' · Vida '+player.hp+'/'+player.max+'<br>'+(player.wings&&player.power>1?'Sinergia activa · alas guiadas':'Combina Doble ala y Plasma para guiar las alas')+'</p>',options.map(([name,description,apply],i)=>
  [(i+1)+' · '+name+'<br><span>'+description+'</span>',()=>{apply();if(risk&&!bonus)choose(true);else route()}]))
 }
 function pause(){if(mode==='play')menu('paused','<h2>Pausa</h2>',[['CONTINUAR',play]]);else if(mode==='paused')play()}
@@ -76,7 +87,7 @@ onkeydown=e=>{keys[e.code]=true;if(e.repeat)return
  else if(e.code==='Enter'&&mode!=='play'){e.preventDefault();panel.querySelector('button').click()}}
 onkeyup=e=>keys[e.code]=false
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY]}
-canvas.onpointermove=e=>{if(drag&&mode==='play'){let scale=560/canvas.clientWidth;player.x+=(e.clientX-drag[0])*scale;player.y+=(e.clientY-drag[1])*scale;drag=[e.clientX,e.clientY]}}
+canvas.onpointermove=e=>{if(drag&&mode==='play'){let scale=[560,700,445][hull]/canvas.clientWidth;player.x+=(e.clientX-drag[0])*scale;player.y+=(e.clientY-drag[1])*scale;drag=[e.clientX,e.clientY]}}
 canvas.onpointerup=canvas.onpointercancel=()=>drag=null
 function burst(o,color){for(let i=0;i<18;i++)particles.push({x:o.x,y:o.y,vx:random()*230-115,vy:random()*230-115,life:random()*.5,color})}
 function hit(o){if(player.safe<=0){player.safe=1.45;player.hp--;burst(player,'#74fff4')}}
@@ -173,7 +184,7 @@ function frame(now){
  }
  for(let s of shots)rect(s.x-2,s.y,4,18,s.guided?'#ffd373':player.level===3?'#ff89ff':'#78fff3')
  if(time<1.6)label(stage===5?'GUARDIÁN':risk?'BRECHA ROJA':'ÓRBITA AZUL',155,340,24)
- label('NV '+player.level,26,785,14,'#72ffe1')
+ label(pilots[hull]+' / NV '+player.level,26,785,14,'#72ffe1')
  for(let e of enemies){ship(e.x,e.y,e.r/26,e.type);if(e.type===3)rect(40,65,400*e.hp/155,5,'#ff567a')}
  if(player.safe<=0||Math.floor(clock*12)%2)ship(player.x,player.y,.85)
  for(let b of threats){disk(b.x,b.y,6,'#ff365f');disk(b.x,b.y,3,'#ffefaa')}
@@ -185,7 +196,7 @@ function frame(now){
  requestAnimationFrame(frame)
 }
 function homeScreen(){
-menu('home','<small>◆ &nbsp; RÉCORD '+String(best).padStart(6,'0')+' &nbsp; ◆</small><h1>NOVA<strong>ECLIPSE</strong></h1>',[['INICIAR PARTIDA',start],['HANGAR · '+fleet[hull].toUpperCase(),hangar]])
+menu('home','<small>◆ &nbsp; RÉCORD '+String(best).padStart(6,'0')+' &nbsp; ◆</small><h1>NOVA<strong>ECLIPSE</strong></h1>',[['INICIAR PARTIDA',start],[portrait(hull)+'HANGAR · '+pilots[hull].toUpperCase()+' / '+fleet[hull].toUpperCase(),hangar]])
 panel.insertAdjacentHTML('beforeend','<p>Arrastra para moverte o usa WASD<br>Disparo automático · P para pausar</p>')
 }
 homeScreen()
