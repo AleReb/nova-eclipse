@@ -70,38 +70,76 @@ function drawBoosts(p){
 function card(item,index){
  return iconHTML(item.icon,item.color)+'<span><b>'+item.name+'</b><span>'+item.detail+'</span></span><kbd>'+(index+1)+'</kbd>'
 }
-const moduleLimit=4
+// Module ranks last for the run and never require a free slot.
+// Derived stats are rebuilt from the base values so choosing order is irrelevant.
 const modules=[
- {icon:'wing',name:'Doble ala',detail:'Dos tiros laterales al 24 % de daño.',color:'#62dcff'},
- {icon:'engine',name:'Impulsor',detail:'Aumenta la cadencia un 10 %.',color:'#ffb262'},
- {icon:'core',name:'Plasma',detail:'+12 % de daño. Guía los tiros laterales.',color:'#ec9dff'},
- {icon:'magnet',name:'Imán',detail:'Atrae cápsulas desde el doble de distancia.',color:'#88ffd4'},
- {icon:'slow',name:'Intercepción',detail:'Reduce un 8 % la velocidad de las balas.',color:'#9cbaff'},
- {icon:'cannon',name:'Artillería',detail:'Sube un nivel. En nivel 3, el disparo atraviesa un blanco.',color:'#ff958d'},
- {icon:'drone',name:'Escolta',detail:'Añade un tercer dron de apoyo.',color:'#8af7af'}
+ {icon:'wing',name:'Doble ala',color:'#62dcff'},
+ {icon:'engine',name:'Impulsor',color:'#ffb262'},
+ {icon:'core',name:'Plasma',color:'#ec9dff'},
+ {icon:'magnet',name:'Imán',color:'#88ffd4'},
+ {icon:'slow',name:'Intercepción',color:'#9cbaff'},
+ {icon:'cannon',name:'Artillería',color:'#ff958d'},
+ {icon:'drone',name:'Escolta',color:'#8af7af'}
 ]
+function statsFor(levels){
+ const [wing,engine,core,magnet,slow,cannon,escort]=levels
+ const gain=Math.sqrt
+ const level=player.baseLevel+cannon
+ return {
+  wings:Number(wing>0),wingDamage:wing?.24*(1+.28*gain(wing-1)):0,
+  rateFactor:1+.10*gain(engine),powerFactor:1+.12*gain(core),guidance:core>0,
+  magnet:75*(1+gain(magnet)),pickupPoints:50+25*magnet,
+  slow:1-.48*gain(slow)/(5+gain(slow)),
+  level,barrels:Math.min(3,level),
+  cannonDamage:level===1?1:level===2?1.25:1.47+.14*gain(level-3),
+  escortLevel:1+escort,escortDamage:.66*(1+.27*gain(Math.max(0,escort-1)))
+ }
+}
 function configure(){
- const p=player,has=i=>p.modules.includes(i)
- p.level=p.baseLevel+Number(has(5))
- p.wings=Number(has(0));p.guidance=has(2)
- p.power=p.basePower*(has(2)?1.12:1)
- p.rate=p.baseRate*(has(1)?1.10:1)
- p.magnet=has(3)?150:75
- p.slow=has(4)?.92:1
- p.escortLevel=has(6)?2:1
+ const p=player
+ Object.assign(p,statsFor(p.modules))
+ // At extreme rates bundle excess pulses into the same shot to limit screen clutter.
+ const rate=p.baseRate*p.rateFactor
+ p.rate=Math.min(.185/.058,rate)
+ p.power=p.basePower*p.powerFactor*(rate/p.rate)
+}
+function shotDamage(s,p){
+ if(s.escort)return p.escortDamage
+ if(s.radial)return .8
+ const damage=s.wing?p.wingDamage:s.weight*p.cannonDamage/p.barrels
+ return (s.heavy?2:1)*p.power*damage
+}
+function percent(value){
+ return Number((value*100).toFixed(2)).toLocaleString('es-CL')+' %'
+}
+function upgradeDetail(i,rank){
+ const levels=player.modules.slice()
+ levels[i]=rank
+ const next=statsFor(levels)
+ switch(i){
+  case 0:return 'Dos tiros laterales al '+percent(next.wingDamage)+' de daño cada uno.'
+  case 1:return 'Cadencia total +'+percent(next.rateFactor-1)+'.'
+  case 2:return 'Daño +'+percent(next.powerFactor-1)+'. Guía los tiros laterales.'
+  case 3:return 'Radio de atracción de '+Math.round(next.magnet)+' px y '+next.pickupPoints+' puntos por cápsula.'
+  case 4:return 'Velocidad de las balas enemigas −'+percent(1-next.slow)+'.'
+  case 5:return 'Daño frontal +'+percent(next.cannonDamage-1)+'.'+(next.level>=3?' Atraviesa un blanco.':'')
+  case 6:return (rank===1?'Añade un tercer dron de apoyo.':'Daño de los tres drones +'+percent(next.escortDamage/.66-1)+'.')
+ }
+}
+function inventory(){
+ const items=modules.map((item,i)=>{
+  const rank=player.modules[i]
+  if(!rank)return ''
+  return '<div aria-label="'+item.name+' nivel '+rank+'" title="'+item.name+'">'+iconHTML(item.icon,item.color)+'<span>NV '+rank+'</span></div>'
+ }).join('')
+ return items?'<div class="loadout">'+items+'</div>':''
 }
 function randomSelection(pool,n){
  return Array.from({length:n},()=>pool.splice(Math.floor(random()*pool.length),1)[0])
 }
-function inventory(){
- return '<div class="loadout">'+Array.from({length:moduleLimit},(_,i)=>{
-  const entry=modules[player.modules[i]]
-  return '<div>'+(entry?iconHTML(entry.icon,entry.color):'<i></i>')+'<span>'+(entry?entry.name:'Libre')+'</span></div>'
- }).join('')+'</div>'
-}
 function choose(bonus=false){
  if(stage===2)unlock(1)
- const p=player,full=p.modules.length>=moduleLimit
+ const p=player
  const after=()=>{if(risk&&!bonus)choose(true);else route()}
  const heading='<small>VUELTA '+lap+' · SECTOR '+stage+'</small>'
  if(bonus){
@@ -110,22 +148,22 @@ function choose(bonus=false){
   menu('choice',heading+'<h2>Botín de la brecha</h2><p>El efecto comienza al entrar al siguiente sector.</p>',choices)
   return
  }
- const options=randomSelection(modules.filter((_,i)=>!p.modules.includes(i)),full?2:3)
- function show(){
-  const choices=options.map((item,i)=>[card(item,i),()=>{
-   const id=modules.indexOf(item)
-   if(!full){p.modules.push(id);configure();after();return}
-   const swap=p.modules.map((old,index)=>[card(modules[old],index),()=>{
-    p.modules[index]=id;configure();after()
-   }])
-   swap.push(['VOLVER',show])
-   menu('choice swap',heading+'<h2>Retira un módulo</h2><p>Instalarás '+item.name+' en su lugar.</p>',swap)
-  }])
-  if(full)choices.push([card({icon:'score',name:'Mantener equipo',detail:'Conserva tus módulos y gana 1.000 puntos.',color:'#ffd58c'},2),()=>{score+=1000;after()}])
-  const unlockNote=stage===2&&unlocked.includes(perks[hull])?'<p>Próxima partida · '+perks[hull]+'</p>':''
-  menu('choice',heading+'<h2>'+(full?'Ajusta tu equipo':'Elige un módulo')+'</h2>'+inventory()+'<p>'+(full?'Equipo completo · Cambia un módulo o suma puntos.':'Instalados '+p.modules.length+' de '+moduleLimit+' · Vida '+p.hp+'/'+p.max)+'</p>'+unlockNote,choices)
- }
- show()
+ const ids=modules.map((_,i)=>i)
+ const owned=ids.filter(i=>p.modules[i])
+ const fresh=ids.filter(i=>!p.modules[i])
+ // Before all seven are installed always offer both a new system and a rank increase.
+ const options=owned.length&&fresh.length?[randomSelection(owned,1)[0],randomSelection(fresh,1)[0]]:[]
+ options.push(...randomSelection(ids.filter(i=>!options.includes(i)),3-options.length))
+ const choices=randomSelection(options,3).map((id,i)=>{
+  const rank=p.modules[id]+1,item=modules[id]
+  const name=item.name+' · NV '+rank
+  return [card({...item,name,detail:upgradeDetail(id,rank)},i),()=>{
+   p.modules[id]++;configure();after()
+  }]
+ })
+ const unlockNote=stage===2&&lap===1&&unlocked.includes(perks[hull])?'<p>Próxima partida · '+perks[hull]+'</p>':''
+ const count=p.modules.reduce((total,n)=>total+n,0)
+ menu('choice',heading+'<h2>Elige una mejora</h2><p>Cada nivel se suma hasta el final de la partida.</p>'+inventory()+'<small>MEJORAS '+count+' · VIDA '+p.hp+'/'+p.max+'</small>'+unlockNote,choices)
 }
 function pause(){
  if(mode==='paused'){play();return}
@@ -136,7 +174,7 @@ function pause(){
   const status=amount?(index===2?'ACTIVO':Math.ceil(amount)+' s'):''
   return '<div>'+iconHTML(item.icon,item.color)+'<div><b>'+item.name+'</b><span>'+item.detail+'</span></div><kbd style="color:'+item.color+'">'+status+'</kbd></div>'
  }).join('')
- menu('paused','<small>VUELTA '+lap+' · SECTOR '+stage+'</small><h2>Pausa</h2><p>'+pilots[hull]+' / '+currentCraft().name+' · '+crew[hull].ability+'<br>'+crew[hull].skill+'</p>'+inventory()+'<div class="guide">'+guide+'<p>Ráfaga y Nova se reemplazan entre sí.</p></div><p>Blindaje enemigo ×'+factor(lap)+' · '+kills+' bajas</p>',[['CONTINUAR',play]])
+ menu('paused','<small>VUELTA '+lap+' · SECTOR '+stage+'</small><h2>Pausa</h2><p>'+pilots[hull]+' / '+currentCraft().name+' · '+crew[hull].ability+'<br>'+crew[hull].skill+'</p>'+inventory()+'<div class="guide">'+guide+'<p>Ráfaga y Nova se combinan. Cada cápsula suma 4 s.</p></div><p>Blindaje enemigo ×'+factor(lap)+' · '+kills+' bajas</p>',[['CONTINUAR',play]])
 }
 function barrage(e,p){
  const boss=e.type===3

@@ -1,0 +1,53 @@
+.homeLinks{display:flex;width:76%;margin-top:-.9cqw;justify-content:space-evenly;align-items:center}
+section.home .homeLinks button{
+ width:48%;margin:0;padding:1.6cqw;display:block;box-shadow:none;background:none;color:#ffe3b7;
+ font:bold 3.4cqw monospace;letter-spacing:.25cqw
+}
+section.home .homeLinks button+button{color:#85fff1;border-left:1px solid #7973a7}
+section.home .homeLinks button:hover{color:white;background:#171c39}
+.hangar .modelBar button{font-size:3cqw;letter-spacing:-.08cqw}
+section.plans{
+ background:linear-gradient(155deg,#152443,#080d20 45%,#0b1327 87%,#152240);gap:2.35cqw;
+ text-align:left;justify-content:center
+}
+.plans :is(header,nav,footer,.gridPlan,p,.focusPlan,.planInfo){width:91%}
+.plans :is(header,nav,footer){display:flex;align-items:center;justify-content:space-between;gap:2cqw}
+.plans h2{font:italic 900 7.1cqw/1.06 Arial;color:#fff2d7}
+.plans button{
+ background:#141f38;color:#dbe4ff;border:1px solid #465776;border-radius:.85cqw;
+ font:bold 3.3cqw/1.25 monospace;padding:2.6cqw 0;text-align:center;letter-spacing:0;box-shadow:none
+}
+.plans button.closePlan{color:#e5f3ff;font-size:3cqw;width:22%}
+.plans button[aria-pressed=true]{border-color:var(--tint);color:var(--tint);background:#243753;box-shadow:inset 0 -.5cqw var(--tint)}
+.plans button:focus-visible,.plans button:hover{border-color:var(--tint)}
+.plans .gridPlan{display:grid;grid-template-columns:repeat(3,1fr);gap:1.6cqw}
+.plans .tile,.plans .focusPlan{
+ position:relative;background:radial-gradient(ellipse at center,#253c5c66 3%,transparent 80%),repeating-linear-gradient(90deg,transparent 0 4cqw,#90caff0b 4cqw calc(4cqw + 1px)),repeating-linear-gradient(transparent 0 4cqw,#90caff0b 4cqw calc(4cqw + 1px)),#0b152a;
+ display:grid;justify-items:center;align-content:center;height:29.5cqw;padding:0;border-color:#374c6f
+}
+.plans .tile img{width:22cqw;height:18.6cqw;object-fit:contain;margin:3cqw 0 .5cqw}
+.plans .tile span{font:500 3.2cqw/1.3 Arial;color:#e3ecff}
+.plans :is(.tile,.focusPlan) b,.plans .tile em,.plans .focusPlan small{position:absolute;top:1.15cqw;left:1.4cqw;font:bold 3.2cqw monospace;color:var(--tint);letter-spacing:0}
+.plans .tile em{left:auto;right:1.1cqw;color:#ffcf63}
+.plans .tile.marked{border-color:#ffcf63}
+.plans .tile:hover{border-color:var(--tint);background-color:#132645}
+.plans p,.refs span{font:500 3.45cqw/1.3 Arial;color:#d9e5ff}
+.plans p.designNote{font:500 3.4cqw/1.15 Arial;color:var(--tint)}
+.plans footer{border-top:1px solid #344569;padding-top:2.4cqw}
+.plans footer button{font-size:3.2cqw;padding:3.3cqw 0}
+.plans footer .cta{background:var(--tint);color:#080f22;border-color:var(--tint)}
+.plans footer .cta:disabled{background:#23334e;color:#becde1;border-color:#35496a}
+.plans #copyRefs{width:38%;flex:none}
+.plans .refs{display:grid;min-width:0;gap:.8cqw}
+.refs span{white-space:nowrap;overflow-x:auto;touch-action:pan-x;scrollbar-width:thin;user-select:text}
+.refs small{color:#ffce71;letter-spacing:.12cqw;font-size:3cqw}
+.refs textarea{width:100%;min-height:12cqw;user-select:text;touch-action:auto;font:3.4cqw Arial}
+.plans .focusPlan{height:63cqw;border:1px solid #4b6286}
+.plans .focusPlan b{font-size:5.3cqw;left:3cqw;top:2cqw}
+.plans .focusPlan img{width:73cqw;height:54cqw;object-fit:contain}
+.plans .focusPlan small{top:auto;bottom:2cqw;left:auto;right:3cqw;text-transform:uppercase;letter-spacing:.2cqw}
+.plans .planInfo{margin:1.4cqw 0;min-height:15cqw}
+.plans h3{margin:0 0 1cqw;color:#fff1da;font:italic 900 5.5cqw Arial}
+.plans .planInfo p{width:100%;font-size:3.8cqw}
+.plans .mini{margin-bottom:1.4cqw}
+.plans .tile{width:100%}

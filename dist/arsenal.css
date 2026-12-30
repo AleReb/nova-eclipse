@@ -6,11 +6,10 @@ section.choice,section.paused,section.route{gap:3cqw;background:linear-gradient(
 .choice b,.route b,.guide b{font:bold 3.8cqw/1.15 monospace;color:white;display:block;margin-bottom:.8cqw}
 .choice svg,.route svg,.guide svg{flex:none;width:10.5cqw;height:10.5cqw}
 kbd{margin-left:auto;color:#91a6c9;font:bold 3cqw monospace}
-.swap button:last-child{min-height:9cqw;justify-content:center;border:none;color:#ffde92;background:transparent}
-.loadout{display:grid;grid-template-columns:repeat(4,1fr);width:92%;gap:1cqw;margin:1cqw 0}
-.loadout>div{display:grid;justify-items:center;gap:1.5cqw;text-align:center;font:500 2.98cqw Arial;color:#d4e3ff}
-.loadout svg,.loadout i{width:8.8cqw;height:8.8cqw}
-.loadout i{border:1.5px dashed #546180;border-radius:2cqw}
+.loadout{display:flex;justify-content:center;width:95%;gap:1.2cqw;margin:.7cqw 0}
+.loadout>div{display:grid;justify-items:center;gap:.8cqw;min-width:11.6cqw;font:bold 2.8cqw monospace;color:#e0ecff}
+.loadout svg{width:9cqw;height:9cqw}
+.loadout span{white-space:nowrap}
 .guide{display:grid;width:88%;gap:2.4cqw;padding:3cqw 0;border-block:1px solid #354467}
 .guide>div{display:flex;align-items:center;text-align:left;gap:3cqw}
 .guide svg{height:9cqw;width:9cqw}
